@@ -11,11 +11,22 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173. The starter UI runs without AWS credentials or a deployed backend.
+Open http://localhost:5173. The app imports a local `amplify_outputs.json` for Amplify configuration. To run the smoke test without that file, follow the checks below.
 
 Keep UI code in `src/components` and `src/pages`, reusable hooks in `src/hooks`, and API clients in `src/services`. Backend resources live under `amplify/`.
 
 ## Checks
+
+Use Node.js 24 in the repository root. Install dependencies once with registry access or a populated npm cache.
+
+| Step | Windows PowerShell | macOS Terminal |
+| --- | --- | --- |
+| Install dependencies | `npm.cmd ci` | `npm ci` |
+| Run tests once | `npm.cmd test` | `npm test` |
+
+Vitest runs once and exits. The React smoke test uses jsdom and Testing Library with mocked authentication and queue data. It runs offline without AWS credentials, a sandbox, or generated outputs.
+
+You can also run the following checks. The app build requires `amplify_outputs.json`.
 
 ```sh
 npm run lint
