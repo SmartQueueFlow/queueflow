@@ -1,6 +1,6 @@
 import { fetchAuthSession } from "aws-amplify/auth";
 import outputs from "../../amplify_outputs.json";
-import type { ListQueuesResponse } from "../../shared/queue";
+import type { ListQueuesResponse, Queue } from "../../shared/queue";
 
 interface RequestOptions {
   method?: "GET" | "POST" | "PATCH";
@@ -79,10 +79,12 @@ export async function apiRequest<T>(
   return { status, data: data as T | undefined };
 }
 
+type QueueRow = Partial<Queue> & { queueId?: string };
+
 export async function getQueues(
   signal?: AbortSignal,
 ): Promise<ListQueuesResponse> {
-  const { status, data } = await apiRequest<ListQueuesResponse>("/queues", {
+  const { status, data } = await apiRequest<{ queues: QueueRow[] }>("/queues", {
     signal,
   });
   if (!data || !Array.isArray(data.queues)) {
@@ -92,5 +94,24 @@ export async function getQueues(
       "Expected a list of queues.",
     );
   }
-  return data;
+  const queues = data.queues.map((queue) => {
+    // The current handler returns DynamoDB's queueId for the public id.
+    const { id, queueId, name, status: availability } = queue ?? {};
+    const publicId = id ?? queueId;
+    if (
+      typeof publicId !== "string" ||
+      !publicId.trim() ||
+      typeof name !== "string" ||
+      !name.trim() ||
+      (availability !== "OPEN" && availability !== "PAUSED")
+    ) {
+      throw new ApiRequestError(
+        status,
+        "INVALID_RESPONSE",
+        "Invalid queue summary.",
+      );
+    }
+    return { id: publicId, name, status: availability };
+  });
+  return { ...data, queues };
 }
