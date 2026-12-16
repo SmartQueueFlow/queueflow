@@ -1,6 +1,7 @@
 import { defineBackend } from "@aws-amplify/backend";
 import { auth } from "./auth/resource";
 import { getQueues } from "./functions/get-queues/resource";
+import { defineTicketTables } from "./storage/tables";
 
 import {
   Table,
@@ -36,6 +37,8 @@ const queueTable = new Table(storageStack, "QueuesTable", {
   },
   billingMode: BillingMode.PAY_PER_REQUEST,
 });
+
+defineTicketTables(storageStack);
 
 const bucket = new Bucket(storageStack, "QueueFlowFiles", {
   blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
