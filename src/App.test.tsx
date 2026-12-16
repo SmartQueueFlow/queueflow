@@ -5,11 +5,14 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import { fetchAuthSession } from "aws-amplify/auth";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
+import type { ListQueuesResponse } from "../shared/queue";
+import { getQueues } from "./services/queueService";
 
 vi.mock("aws-amplify/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("aws-amplify/auth")>()),
@@ -33,13 +36,16 @@ vi.mock("@aws-amplify/ui-react", async (importOriginal) => ({
   },
 }));
 
-vi.mock("./services/queueService", () => ({
-  getQueues: async () => ({
-    queues: [{ id: "q1", name: "Reception", status: "OPEN" }],
-  }),
-}));
+vi.mock("./services/queueService", () => ({ getQueues: vi.fn() }));
 
 const session = vi.mocked(fetchAuthSession);
+const loadQueues = vi.mocked(getQueues);
+const queueList: ListQueuesResponse = {
+  queues: [
+    { id: "q1", name: "Reception", status: "OPEN" },
+    { id: "q2", name: "Collections", status: "PAUSED" },
+  ],
+};
 
 function withGroups(groups: string[] | string) {
   return {
@@ -52,17 +58,88 @@ function withGroups(groups: string[] | string) {
 
 beforeEach(() => {
   session.mockReset().mockResolvedValue({});
+  loadQueues.mockReset().mockResolvedValue(queueList);
 });
 
 afterEach(cleanup);
 
-test("shows the queue response when the user tests the connection", async () => {
+test("loads queue cards and allows one selection, including paused queues", async () => {
   render(<App />);
+  expect(screen.getByRole("status").textContent).toMatch(/loading queues/i);
+  const [open, paused] = await screen.findAllByRole("listitem");
+  expect(within(open).getByRole("heading", { name: "Reception" })).toBeTruthy();
+  expect(within(open).getByText("Open")).toBeTruthy();
+  expect(
+    within(paused).getByRole("heading", { name: "Collections" }),
+  ).toBeTruthy();
+  expect(within(paused).getByText("Paused")).toBeTruthy();
+  expect(within(paused).getByText(/existing tickets only/i)).toBeTruthy();
 
-  fireEvent.click(screen.getByRole("button", { name: "Test AWS Connection" }));
+  const first = screen.getByRole("button", {
+    name: /select queue: reception/i,
+  });
+  const second = screen.getByRole("button", {
+    name: /select queue: collections/i,
+  });
+  fireEvent.click(first);
+  expect(first.getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(second);
+  expect(first.getAttribute("aria-pressed")).toBe("false");
+  expect(second.getAttribute("aria-pressed")).toBe("true");
+  expect(loadQueues).toHaveBeenCalledTimes(1);
+});
 
-  const response = await screen.findByText(/Reception/);
-  expect(response.textContent).toContain("OPEN");
+test("keeps the same queue selected when a refresh changes its name and status", async () => {
+  render(<App />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: /select queue: reception/i }),
+  );
+  loadQueues.mockResolvedValueOnce({
+    queues: [
+      queueList.queues[1],
+      { id: "q1", name: "Front desk", status: "PAUSED" },
+    ],
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  expect(
+    await screen.findByRole("button", { name: /front desk/i, pressed: true }),
+  ).toBeTruthy();
+  expect(screen.getAllByText("Paused")).toHaveLength(2);
+});
+
+test("refreshes an empty list without displaying placeholder queues", async () => {
+  loadQueues.mockResolvedValueOnce({ queues: [] });
+  render(<App />);
+  expect(await screen.findByText(/no queues are available/i)).toBeTruthy();
+  expect(screen.queryByRole("listitem")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+  expect(
+    await screen.findByRole("heading", { name: "Reception" }),
+  ).toBeTruthy();
+});
+
+test("recovers from a failed queue request when the customer retries", async () => {
+  loadQueues.mockRejectedValueOnce(new Error("Offline"));
+  render(<App />);
+  expect((await screen.findByRole("alert")).textContent).toMatch(
+    /load the queues/i,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(screen.getByRole("status").textContent).toMatch(/loading queues/i);
+  expect(
+    await screen.findByRole("heading", { name: "Reception" }),
+  ).toBeTruthy();
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(loadQueues).toHaveBeenCalledTimes(2);
+});
+
+test("signing out cancels an outstanding queue request", () => {
+  loadQueues.mockReturnValueOnce(new Promise(() => {}));
+  render(<App />);
+  const [signal] = loadQueues.mock.calls[0];
+  expect(signal?.aborted).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Sign Out" }));
+  expect(signal?.aborted).toBe(true);
 });
 
 test.each([
@@ -86,7 +163,7 @@ test("keeps the customer view if session lookup fails", async () => {
     render(<App />);
   });
 
-  expect(screen.getByRole("heading", { name: "Customer home" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Service queues" })).toBeTruthy();
   expect(screen.queryByRole("tab", { name: "Staff" })).toBeNull();
 });
 

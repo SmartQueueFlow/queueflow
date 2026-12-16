@@ -65,6 +65,28 @@ test.each([stage, stage + "/"])(
   },
 );
 
+test("uses the current handler's queueId as the public queue id", async () => {
+  request.mockResolvedValue(
+    Response.json({
+      queues: [
+        { queueId: "q1", name: "Reception", status: "OPEN", lastNumber: 5 },
+      ],
+    }),
+  );
+  await expect(getQueues()).resolves.toEqual({
+    queues: [{ id: "q1", name: "Reception", status: "OPEN" }],
+  });
+});
+
+test("rejects unknown availability instead of showing a queue as open", async () => {
+  request.mockResolvedValue(
+    Response.json({
+      queues: [{ id: "q1", name: "Reception", status: "UNKNOWN" }],
+    }),
+  );
+  await expect(getQueues()).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
+});
+
 test("reads the current ID token for every request", async () => {
   request.mockImplementation(async () => Response.json({ queues: [] }));
   await getQueues();
