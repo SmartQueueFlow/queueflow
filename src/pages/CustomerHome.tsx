@@ -4,6 +4,7 @@ import type { Queue, Ticket } from "../../shared/queue";
 import TicketCard from "../components/TicketCard";
 import {
   ApiRequestError,
+  cancelTicket,
   getMyTicket,
   getQueues,
   joinQueue,
@@ -165,10 +166,15 @@ export default function CustomerHome({ userId }: { userId?: string }) {
 
 type TicketState =
   | { status: "checking" | "joining" }
+  | { status: "cancelling"; ticket: Ticket }
   | { status: "ready"; ticket: Ticket | null }
   | { status: "error"; message: string };
 
-function ticketMessage(state: TicketState, queue: Queue, afterConflict: boolean) {
+function ticketMessage(
+  state: TicketState,
+  queue: Queue,
+  afterConflict: boolean,
+) {
   if (state.status === "error") return state.message;
   if (state.status === "checking") return "Checking your ticket…";
   if (state.status === "joining") return "Joining the queue…";
@@ -189,7 +195,7 @@ function QueueTicket({
   onConflict: () => void;
 }) {
   const [state, setState] = useState<TicketState>({ status: "checking" });
-  const pendingJoin = useRef<AbortController | null>(null);
+  const pendingAction = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -210,19 +216,22 @@ function QueueTicket({
       });
     return () => {
       controller.abort();
-      pendingJoin.current?.abort();
+      pendingAction.current?.abort();
     };
   }, [queue.id]);
 
+  const ticket = "ticket" in state ? state.ticket : null;
+  const terminal =
+    ticket?.status === "CANCELLED" || ticket?.status === "COMPLETED";
   const canJoin =
     queue.status === "OPEN" &&
     state.status === "ready" &&
-    state.ticket === null;
+    (!ticket || terminal);
 
   async function join() {
-    if (!canJoin || pendingJoin.current) return;
+    if (!canJoin || pendingAction.current) return;
     const controller = new AbortController();
-    pendingJoin.current = controller;
+    pendingAction.current = controller;
     setState({ status: "joining" });
     try {
       const { ticket } = await joinQueue(queue.id, controller.signal);
@@ -242,12 +251,74 @@ function QueueTicket({
         });
       }
     } finally {
-      pendingJoin.current = null;
+      pendingAction.current = null;
     }
   }
 
-  if (state.status === "ready" && state.ticket) {
-    return <TicketCard queueName={queue.name} ticket={state.ticket} />;
+  async function cancel() {
+    if (ticket?.status !== "WAITING" || pendingAction.current) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    pendingAction.current = controller;
+    setState({ status: "cancelling", ticket });
+    try {
+      const result = await cancelTicket(
+        queue.id,
+        ticket.ticketId,
+        signal,
+      ).catch((error) => {
+        // Staff may have called the ticket while the confirmation was open.
+        if (
+          error instanceof ApiRequestError &&
+          error.status === 409 &&
+          !signal.aborted
+        ) {
+          return getMyTicket(queue.id, signal);
+        }
+        throw error;
+      });
+      if (!signal.aborted) setState({ status: "ready", ticket: result.ticket });
+    } catch (error) {
+      if (signal.aborted) return;
+      setState({
+        status: "error",
+        message: requestMessage(
+          error,
+          "Couldn’t confirm cancellation. Refresh to check your ticket.",
+        ),
+      });
+    } finally {
+      pendingAction.current = null;
+    }
+  }
+
+  if (ticket) {
+    return (
+      <>
+        <TicketCard queueName={queue.name} ticket={ticket} />
+        {state.status === "cancelling" && (
+          <p role="status">Cancelling ticket…</p>
+        )}
+        {state.status === "ready" && ticket.status === "WAITING" && (
+          <CancelTicket
+            key={ticket.ticketId}
+            number={ticket.number}
+            onConfirm={cancel}
+          />
+        )}
+        {terminal && (
+          <Flex justifyContent="flex-end" marginTop="0.75rem">
+            {canJoin ? (
+              <Button variation="primary" onClick={join}>
+                Rejoin queue
+              </Button>
+            ) : (
+              <p role="status">You can rejoin when the queue reopens.</p>
+            )}
+          </Flex>
+        )}
+      </>
+    );
   }
 
   return (
@@ -262,5 +333,49 @@ function QueueTicket({
         Join queue
       </Button>
     </div>
+  );
+}
+
+function CancelTicket({
+  number,
+  onConfirm,
+}: {
+  number: number;
+  onConfirm: () => void;
+}) {
+  const [step, setStep] = useState<"idle" | "confirm" | "dismissed">("idle");
+
+  if (step !== "confirm") {
+    return (
+      <Flex justifyContent="flex-end" marginTop="0.75rem">
+        <Button
+          colorTheme="error"
+          autoFocus={step === "dismissed"}
+          onClick={() => setStep("confirm")}
+        >
+          Cancel ticket
+        </Button>
+      </Flex>
+    );
+  }
+
+  return (
+    <fieldset
+      className={styles.confirmation}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") setStep("dismissed");
+      }}
+    >
+      <legend>Cancel ticket {number}?</legend>
+      <p>You’ll lose your place in the queue.</p>
+      <Flex wrap="wrap">
+        <Button autoFocus onClick={() => setStep("dismissed")}>
+          Keep ticket
+        </Button>
+        <Button variation="primary" colorTheme="error" onClick={onConfirm}>
+          Confirm cancellation
+        </Button>
+      </Flex>
+    </fieldset>
   );
 }

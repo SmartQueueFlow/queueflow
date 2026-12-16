@@ -34,6 +34,24 @@
   min-height: 2.75rem;
 }
 
+.confirmation {
+  min-inline-size: 0;
+  margin: 1rem 0 0;
+  padding: 1rem 1.25rem;
+  border: 1px solid #d8e1e8;
+  border-radius: 0.875rem;
+}
+
+.confirmation legend {
+  padding: 0 0.35rem;
+  font-weight: 600;
+}
+
+.confirmation p {
+  margin: 0 0 1rem;
+  color: #354a5b;
+}
+
 .notice {
   text-align: center;
   background: #f7fafb;
