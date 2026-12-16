@@ -92,8 +92,8 @@ test.each(contract)("%s %s checks identity and permissions before dispatch", asy
   const authorized = { ...claims, "cognito:groups": "Staff" };
   const result = await handler({ ...event, requestContext: { authorizer: { claims: authorized } } });
   expect(result.headers?.["Access-Control-Allow-Origin"]).toBe(origin);
-  if (httpMethod === "POST" && resource === "/queues") {
-    // The forged role is ignored and the request has no queue name.
+  if (target === "queue") {
+    // Staff reach request validation. A forged role alone isn't a valid queue request.
     expect(result.statusCode).toBe(400);
     expect(JSON.parse(result.body).code).toBe("INVALID_REQUEST");
     return;
