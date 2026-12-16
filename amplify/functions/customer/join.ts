@@ -11,7 +11,7 @@ import {
   type TicketRecord,
 } from "../../storage/keys";
 import { json, type Action } from "../shared/http";
-import { client, read, readOwnedTicket } from "./storage";
+import { client, isContention, read, readOwnedTicket } from "./storage";
 
 const maxAttempts = 4;
 
@@ -23,21 +23,6 @@ function success({ ticketId, queueId, number, status }: TicketRecord) {
 
 function conflict(message: string) {
   return json(409, { code: "CONFLICT", message } satisfies ApiError);
-}
-
-function isContention(error: unknown) {
-  if (!(error instanceof Error)) return false;
-  if (error.name === "TransactionConflictException") return true;
-  if (error.name !== "TransactionCanceledException") return false;
-  // A cancellation can also indicate a validation or capacity failure.
-  const reasons = "CancellationReasons" in error && error.CancellationReasons;
-  return (
-    !Array.isArray(reasons) ||
-    reasons.every(
-      ({ Code }) =>
-        Code === "None" || Code === "ConditionalCheckFailed" || Code === "TransactionConflict",
-    )
-  );
 }
 
 function validCounter(value: number) {

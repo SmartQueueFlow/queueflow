@@ -4,6 +4,21 @@ import { ticketKey, type TicketRecord } from "../../storage/keys";
 
 export const client = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
+export function isContention(error: unknown) {
+  if (!(error instanceof Error)) return false;
+  if (error.name === "TransactionConflictException") return true;
+  if (error.name !== "TransactionCanceledException") return false;
+  // A cancellation can also indicate a validation or capacity failure.
+  const reasons = "CancellationReasons" in error && error.CancellationReasons;
+  return (
+    !Array.isArray(reasons) ||
+    reasons.every(
+      ({ Code }) =>
+        Code === "None" || Code === "ConditionalCheckFailed" || Code === "TransactionConflict",
+    )
+  );
+}
+
 export async function read<T>(table: string, key: Record<string, string>): Promise<T | undefined> {
   const { Item } = await client.send(
     new GetCommand({
