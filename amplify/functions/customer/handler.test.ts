@@ -2,7 +2,6 @@ import { expect, test } from "vitest";
 import { handler } from "./handler";
 
 test.each([
-  ["POST", "/queues/{id}/tickets"],
   ["GET", "/queues/{id}/tickets/me"],
   ["POST", "/queues/{id}/tickets/{ticketId}/cancel"],
 ])("%s %s explicitly reports an unimplemented customer operation", async (httpMethod, resource) => {
