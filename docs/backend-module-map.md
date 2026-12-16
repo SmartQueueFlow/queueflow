@@ -1,9 +1,8 @@
 # Queue Flow backend handoff
 
-T04 registers all nine [REST operations](queue-api.md). Only `GET /queues`
-reads data today. The other eight operations return HTTP 501 with
-`code: "NOT_IMPLEMENTED"` after authorization. These are local source changes.
-Deployment and live AWS verification are separate.
+`GET /queues` lists queues for signed-in users and `POST /queues` creates
+queues for Staff. The other seven [REST operations](queue-api.md) return
+HTTP 501 with `code: "NOT_IMPLEMENTED"` after authorization.
 
 ## Where to work
 
@@ -53,7 +52,7 @@ includes Staff. The response column gives the target success body.
 
 | Method and resource | Target and action | Access | Request body | Success body |
 | --- | --- | --- | --- | --- |
-| GET /queues | Queue · `listQueues` | Signed in | None | `ListQueuesResponse` (legacy format today) |
+| GET /queues | Queue · `listQueues` | Signed in | None | `ListQueuesResponse` |
 | POST /queues | Queue · `createQueue` | Staff | `CreateQueueRequest` | `QueueResponse` |
 | PATCH /queues/{id} | Queue · `updateQueue` | Staff | `UpdateQueueRequest` | `QueueResponse` |
 | POST /queues/{id}/tickets | Customer · `join` | Signed in | None | `TicketResponse` |
