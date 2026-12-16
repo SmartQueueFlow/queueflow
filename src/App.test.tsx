@@ -36,7 +36,15 @@ vi.mock("@aws-amplify/ui-react", async (importOriginal) => ({
   },
 }));
 
-vi.mock("./services/queueService", () => ({ getQueues: vi.fn() }));
+vi.mock("./services/apiConfig", () => ({
+  getApiBaseUrl: () => "https://example.test/dev",
+}));
+vi.mock("./services/queueService", async (original) => ({
+  ...(await original<typeof import("./services/queueService")>()),
+  getQueues: vi.fn(),
+  getMyTicket: vi.fn(async () => ({ ticket: null })),
+  joinQueue: vi.fn(),
+}));
 
 const session = vi.mocked(fetchAuthSession);
 const loadQueues = vi.mocked(getQueues);
@@ -57,6 +65,7 @@ function withGroups(groups: string[] | string) {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   session.mockReset().mockResolvedValue({});
   loadQueues.mockReset().mockResolvedValue(queueList);
 });
@@ -84,8 +93,10 @@ test("loads queue cards and allows one selection, including paused queues", asyn
   fireEvent.click(first);
   expect(first.getAttribute("aria-pressed")).toBe("true");
   fireEvent.click(second);
+  await screen.findByText(/This queue is paused/i);
   expect(first.getAttribute("aria-pressed")).toBe("false");
   expect(second.getAttribute("aria-pressed")).toBe("true");
+  expect(localStorage.getItem("queueflow:selectedQueue:user-1")).toBe("q2");
   expect(loadQueues).toHaveBeenCalledTimes(1);
 });
 
@@ -104,6 +115,7 @@ test("keeps the same queue selected when a refresh changes its name and status",
   expect(
     await screen.findByRole("button", { name: /front desk/i, pressed: true }),
   ).toBeTruthy();
+  await screen.findByText(/This queue is paused/i);
   expect(screen.getAllByText("Paused")).toHaveLength(2);
 });
 
