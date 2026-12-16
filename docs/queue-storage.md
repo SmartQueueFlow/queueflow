@@ -3,8 +3,9 @@
 Use the [key helpers](../amplify/storage/keys.ts) with the DynamoDB document
 client. All three tables live in `QueueFlowStorage`. The table names below are
 CDK construct IDs. Use the deployed table names from Lambda configuration.
-Only `QUEUE_TABLE` is wired today. Reserve `TICKET_TABLE` and `WAITING_TABLE`
-for the ticket handlers when they are wired.
+The queue Lambda receives `QUEUE_TABLE`. The customer and staff Lambdas also
+receive `TICKET_TABLE` and `WAITING_TABLE`. See the [backend module map](backend-module-map.md)
+for the table permissions and handler paths.
 
 ## Keys and records
 

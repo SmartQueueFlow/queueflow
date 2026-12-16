@@ -61,7 +61,7 @@ aws configure get region --profile queueflow
 npx ampx sandbox --profile queueflow --identifier "$USER"
 ```
 
-The expected region is `eu-north-1`. After deployment, Amplify generates `amplify_outputs.json` locally. Append `health` to the base URL in `custom.API.QueueFlowApi.endpoint` to call the public GET endpoint. It returns `{"status":"ok"}` and does not check downstream services.
+The expected region is `eu-north-1`. After deployment, Amplify generates `amplify_outputs.json` locally. The API base URL is `custom.apiUrl`. See the [backend module map](docs/backend-module-map.md) for protected routes and the customer handler handoff.
 
 Stopping the watcher leaves resources running. To remove your own sandbox when finished, run
 
