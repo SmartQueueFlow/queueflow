@@ -10,6 +10,7 @@ All nine operations are registered in the [backend module map](backend-module-ma
 `GET /queues`, `POST /queues` and `PATCH /queues/{id}` return public queue summaries. The list
 handler reads all DynamoDB pages and maps `queueId` to `id`. It skips legacy
 rows without a usable ID, name or recognized status and leaves them unchanged.
+Signed-in users can join a queue and Staff can call the next waiting ticket.
 The remaining routes return 501 after identity and Staff checks. CORS allows
 GET, POST, PATCH and OPTIONS from `http://localhost:5173`.
 
@@ -121,6 +122,7 @@ call that wins the race makes cancellation fail with 409.
 paused. Return 409 if the counter is busy or nobody is waiting.
 
 - 200 `TicketResponse` — `{"ticket":{"ticketId":"t43","queueId":"q1","number":43,"status":"CALLED","ahead":null}}`
+- 404 `ApiError` — `{"code":"NOT_FOUND","message":"Queue not found."}`
 - 409 `ApiError` — `{"code":"CONFLICT","message":"The counter already has a called ticket."}`
 - 409 `ApiError` — `{"code":"CONFLICT","message":"No tickets are waiting."}`
 
