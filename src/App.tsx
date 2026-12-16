@@ -11,7 +11,7 @@ import { fetchAuthSession } from "aws-amplify/auth";
 import CustomerHome from "./pages/CustomerHome";
 import StaffHome from "./pages/StaffHome";
 
-function HomeTabs() {
+function HomeTabs({ userId }: { userId?: string }) {
   const [isStaff, setIsStaff] = useState(false);
 
   useEffect(() => {
@@ -40,7 +40,7 @@ function HomeTabs() {
         {isStaff && <Tabs.Item value="staff">Staff</Tabs.Item>}
       </Tabs.List>
       <Tabs.Panel value="customer">
-        <CustomerHome />
+        <CustomerHome userId={userId} />
       </Tabs.Panel>
       {isStaff && (
         <Tabs.Panel value="staff" tabIndex={0}>
@@ -71,7 +71,7 @@ function App() {
             </span>
             <Button onClick={signOut}>Sign Out</Button>
           </Flex>
-          <HomeTabs key={user?.userId} />
+          <HomeTabs key={user?.userId} userId={user?.userId} />
         </Flex>
       )}
     </Authenticator>

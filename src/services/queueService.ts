@@ -1,6 +1,12 @@
 import { fetchAuthSession } from "aws-amplify/auth";
-import outputs from "../../amplify_outputs.json";
-import type { ListQueuesResponse, Queue } from "../../shared/queue";
+import { getApiBaseUrl } from "./apiConfig";
+import type {
+  GetMyTicketResponse,
+  ListQueuesResponse,
+  Queue,
+  Ticket,
+  TicketResponse,
+} from "../../shared/queue";
 
 interface RequestOptions {
   method?: "GET" | "POST" | "PATCH";
@@ -45,8 +51,7 @@ export async function apiRequest<T>(
   }
 
   // A root-relative URL would discard API Gateway's stage path.
-  const base = outputs.custom.apiUrl.replace(/\/+$/, "");
-  const url = `${base}/${path.replace(/^\/+/, "")}`;
+  const url = `${getApiBaseUrl()}/${path.replace(/^\/+/, "")}`;
   const headers = new Headers({ Authorization: token });
   if (body !== undefined) headers.set("Content-Type", "application/json");
 
@@ -114,4 +119,59 @@ export async function getQueues(
     return { id: publicId, name, status: availability };
   });
   return { ...data, queues };
+}
+
+function isQueueTicket(ticket: Ticket | null | undefined, queueId: string) {
+  if (
+    !ticket ||
+    ticket.queueId !== queueId ||
+    typeof ticket.ticketId !== "string" ||
+    !ticket.ticketId.trim() ||
+    !Number.isSafeInteger(ticket.number) ||
+    ticket.number < 1
+  )
+    return false;
+
+  if (ticket.status === "WAITING") {
+    return (
+      ticket.ahead === null ||
+      (Number.isSafeInteger(ticket.ahead) && ticket.ahead >= 0)
+    );
+  }
+  return (
+    ticket.ahead === null &&
+    ["CALLED", "COMPLETED", "CANCELLED"].includes(ticket.status)
+  );
+}
+
+export async function getMyTicket(
+  queueId: string,
+  signal?: AbortSignal,
+): Promise<GetMyTicketResponse> {
+  const { status, data } = await apiRequest<GetMyTicketResponse>(
+    `/queues/${encodeURIComponent(queueId)}/tickets/me`,
+    { signal },
+  );
+  if (!data || (data.ticket !== null && !isQueueTicket(data.ticket, queueId))) {
+    throw new ApiRequestError(
+      status,
+      "INVALID_RESPONSE",
+      "Expected a ticket or null.",
+    );
+  }
+  return data;
+}
+
+export async function joinQueue(
+  queueId: string,
+  signal?: AbortSignal,
+): Promise<TicketResponse> {
+  const { status, data } = await apiRequest<TicketResponse>(
+    `/queues/${encodeURIComponent(queueId)}/tickets`,
+    { method: "POST", signal },
+  );
+  if (!data || !isQueueTicket(data.ticket, queueId)) {
+    throw new ApiRequestError(status, "INVALID_RESPONSE", "Expected a ticket.");
+  }
+  return data;
 }

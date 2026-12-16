@@ -8,10 +8,30 @@
 }
 
 .card,
+.ticket,
 .notice {
   padding: 1.25rem;
   border: 1px solid #d8e1e8;
   border-radius: 0.875rem;
+}
+
+.ticket {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  background: #f2fbfc;
+  overflow-wrap: anywhere;
+}
+
+.ticket p {
+  margin: 0.25rem 0 0;
+  color: #354a5b;
+}
+
+.ticket button {
+  min-height: 2.75rem;
 }
 
 .notice {
