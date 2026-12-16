@@ -1,25 +1,101 @@
-import { defineBackend } from '@aws-amplify/backend'
-import { LambdaIntegration, RestApi } from 'aws-cdk-lib/aws-apigateway'
-import { auth } from './auth/resource'
-import { health } from './functions/health/resource'
+import { defineBackend } from "@aws-amplify/backend";
+import { auth } from "./auth/resource";
+import { getQueues } from "./functions/get-queues/resource";
 
-const backend = defineBackend({ auth, health })
-const stack = backend.createStack('RestApiStack')
-const api = new RestApi(stack, 'QueueFlowApi')
+import {
+  Table,
+  AttributeType,
+  BillingMode,
+} from "aws-cdk-lib/aws-dynamodb";
 
-api.root.addResource('health').addMethod(
-  'GET',
-  new LambdaIntegration(backend.health.resources.lambda),
-)
+import {
+  Bucket,
+  BlockPublicAccess,
+} from "aws-cdk-lib/aws-s3";
 
+import {
+  RestApi,
+  LambdaIntegration,
+  CognitoUserPoolsAuthorizer,
+  AuthorizationType,
+  Cors,
+} from "aws-cdk-lib/aws-apigateway";
+
+const backend = defineBackend({
+  auth,
+  getQueues,
+});
+
+// Database and storage
+const storageStack = backend.createStack("QueueFlowStorage");
+
+const queueTable = new Table(storageStack, "QueuesTable", {
+  partitionKey: {
+    name: "queueId",
+    type: AttributeType.STRING,
+  },
+  billingMode: BillingMode.PAY_PER_REQUEST,
+});
+
+const bucket = new Bucket(storageStack, "QueueFlowFiles", {
+  blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
+  enforceSSL: true,
+});
+
+// Lambda permissions
+const lambda = backend.getQueues.resources.lambda;
+
+queueTable.grantReadData(lambda);
+
+backend.getQueues.addEnvironment(
+  "QUEUE_TABLE",
+  queueTable.tableName
+);
+
+// REST API
+const apiStack = backend.createStack("QueueFlowApi");
+
+const api = new RestApi(apiStack, "QueueFlowRestApi", {
+  restApiName: "QueueFlow API",
+
+  deployOptions: {
+    stageName: "dev",
+  },
+
+  defaultCorsPreflightOptions: {
+    allowOrigins: ["http://localhost:5173"],
+    allowMethods: ["GET", "OPTIONS"],
+    allowHeaders: Cors.DEFAULT_HEADERS,
+  },
+});
+
+// Cognito authorization
+const authorizer = new CognitoUserPoolsAuthorizer(
+  apiStack,
+  "QueueFlowAuthorizer",
+  {
+    cognitoUserPools: [
+      backend.auth.resources.userPool,
+    ],
+  }
+);
+
+// GET /queues
+const queues = api.root.addResource("queues");
+
+queues.addMethod(
+  "GET",
+  new LambdaIntegration(lambda),
+  {
+    authorizationType: AuthorizationType.COGNITO,
+    authorizer,
+  }
+);
+
+// Export configuration for frontend
 backend.addOutput({
   custom: {
-    API: {
-      QueueFlowApi: {
-        endpoint: api.url,
-        region: stack.region,
-        apiName: 'QueueFlowApi',
-      },
-    },
+    apiUrl: api.url,
+    bucketName: bucket.bucketName,
   },
-})
+});
