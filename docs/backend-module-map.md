@@ -1,8 +1,10 @@
 # Queue Flow backend handoff
 
-`GET /queues` lists queues for signed-in users. Staff can create queues with
-`POST /queues` and pause or reopen admissions with `PATCH /queues/{id}`.
-The other six [REST operations](queue-api.md) return
+`GET /queues` lists queues for signed-in users, who can join through
+`POST /queues/{id}/tickets`. Staff can create queues with `POST /queues`,
+pause or reopen admissions with `PATCH /queues/{id}` and call the oldest
+waiting ticket with `POST /queues/{id}/next`, even while paused.
+The other four [REST operations](queue-api.md) return
 HTTP 501 with `code: "NOT_IMPLEMENTED"` after authorization.
 
 ## Where to work
