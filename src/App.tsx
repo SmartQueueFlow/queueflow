@@ -1,39 +1,78 @@
-import { useState } from "react";
-import { Authenticator } from "@aws-amplify/ui-react";
+import { useEffect, useState } from "react";
+import {
+  Authenticator,
+  Button,
+  Flex,
+  Heading,
+  Tabs,
+} from "@aws-amplify/ui-react";
+import { fetchAuthSession } from "aws-amplify/auth";
 
-import { getQueues } from "./services/queueService";
+import CustomerHome from "./pages/CustomerHome";
+import StaffHome from "./pages/StaffHome";
+
+function HomeTabs() {
+  const [isStaff, setIsStaff] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+
+    fetchAuthSession()
+      .then(({ tokens }) => {
+        const groups = tokens?.idToken?.payload["cognito:groups"];
+        if (active && Array.isArray(groups) && groups.includes("Staff")) {
+          setIsStaff(true);
+        }
+      })
+      .catch(() => {
+        // Keep the customer view when the session cannot be read.
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return (
+    <Tabs.Container defaultValue="customer" isLazy>
+      <Tabs.List aria-label="Queue views" spacing="relative">
+        <Tabs.Item value="customer">Customer</Tabs.Item>
+        {isStaff && <Tabs.Item value="staff">Staff</Tabs.Item>}
+      </Tabs.List>
+      <Tabs.Panel value="customer">
+        <CustomerHome />
+      </Tabs.Panel>
+      {isStaff && (
+        <Tabs.Panel value="staff" tabIndex={0}>
+          <StaffHome />
+        </Tabs.Panel>
+      )}
+    </Tabs.Container>
+  );
+}
 
 function App() {
-  const [result, setResult] = useState("");
-
-  async function testConnection() {
-    try {
-      const data = await getQueues();
-
-      setResult(JSON.stringify(data, null, 2));
-    } catch (error) {
-      setResult(String(error));
-    }
-  }
-
   return (
     <Authenticator>
       {({ signOut, user }) => (
-        <main>
-          <h1>Queue Flow</h1>
-
-          <p>Welcome {user?.signInDetails?.loginId}</p>
-
-          <button onClick={testConnection}>
-            Test AWS Connection
-          </button>
-
-          <button onClick={signOut}>
-            Sign Out
-          </button>
-
-          <pre>{result}</pre>
-        </main>
+        <Flex
+          as="main"
+          direction="column"
+          maxWidth="64rem"
+          margin="0 auto"
+          padding="1.5rem"
+        >
+          <Flex as="header" alignItems="center" wrap="wrap">
+            <Heading level={1} fontSize="1.75rem" grow={1}>
+              Queue Flow
+            </Heading>
+            <span style={{ overflowWrap: "anywhere" }}>
+              Welcome {user?.signInDetails?.loginId}
+            </span>
+            <Button onClick={signOut}>Sign Out</Button>
+          </Flex>
+          <HomeTabs key={user?.userId} />
+        </Flex>
       )}
     </Authenticator>
   );
