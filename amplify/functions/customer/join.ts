@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, GetCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
+import { TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import type { ApiError, TicketResponse } from "../../../shared/queue";
 import {
   activeKey,
@@ -12,20 +11,9 @@ import {
   type TicketRecord,
 } from "../../storage/keys";
 import { json, type Action } from "../shared/http";
+import { client, read, readOwnedTicket } from "./storage";
 
-const client = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const maxAttempts = 4;
-
-async function read<T>(table: string, key: Record<string, string>): Promise<T | undefined> {
-  const { Item } = await client.send(
-    new GetCommand({
-      TableName: table,
-      Key: key,
-      ConsistentRead: true,
-    }),
-  );
-  return Item as T | undefined;
-}
 
 function success({ ticketId, queueId, number, status }: TicketRecord) {
   return json(200, {
@@ -61,14 +49,8 @@ async function readActive(queueId: string, sub: string) {
   const lock = await read<{ ticketId: string }>(tickets, activeKey(queueId, sub));
   if (!lock) return;
 
-  const ticket = await read<TicketRecord>(tickets, ticketKey(queueId, lock.ticketId));
-  if (
-    ticket &&
-    ticket.ownerSub === sub &&
-    ticket.queueId === queueId &&
-    ticket.ticketId === lock.ticketId &&
-    (ticket.status === "WAITING" || ticket.status === "CALLED")
-  ) {
+  const ticket = await readOwnedTicket(queueId, sub, lock.ticketId);
+  if (ticket && (ticket.status === "WAITING" || ticket.status === "CALLED")) {
     return ticket;
   }
   // Completion or cancellation may have removed the lock between reads.
