@@ -6,15 +6,16 @@ request and response bodies. Import them with `import type`.
 
 ## Compatibility with the current app
 
-Only `GET /queues` is wired in `amplify/backend.ts`. The client in
+All nine operations are registered in the [backend module map](backend-module-map.md).
+Only `GET /queues` has a data implementation. The client in
 `src/services/queueService.ts` already uses the expected base URL and token.
 The current handler returns a `queues` array plus a connection `message`, but
 reads a single DynamoDB scan page with a limit of 25. It exposes raw items
 keyed by `queueId` and does not guarantee the complete list or the public
 `id`, `name` and `status` fields. Its 500 response contains only `message`.
 Clients can ignore extra fields, but cannot assume raw rows satisfy `Queue`.
-The remaining routes and Staff authorization are planned. Current CORS
-preflight allows only GET and OPTIONS.
+The remaining routes return 501 after identity and Staff checks. CORS allows
+GET, POST, PATCH and OPTIONS from `http://localhost:5173`.
 
 ## Requests and errors
 

@@ -1,6 +1,9 @@
 import { defineBackend } from "@aws-amplify/backend";
+import { defineApi } from "./api";
 import { auth } from "./auth/resource";
+import { customer } from "./functions/customer/resource";
 import { getQueues } from "./functions/get-queues/resource";
+import { staff } from "./functions/staff/resource";
 import { defineTicketTables } from "./storage/tables";
 
 import {
@@ -14,17 +17,11 @@ import {
   BlockPublicAccess,
 } from "aws-cdk-lib/aws-s3";
 
-import {
-  RestApi,
-  LambdaIntegration,
-  CognitoUserPoolsAuthorizer,
-  AuthorizationType,
-  Cors,
-} from "aws-cdk-lib/aws-apigateway";
-
 const backend = defineBackend({
   auth,
   getQueues,
+  customer,
+  staff,
 });
 
 // Database and storage
@@ -38,62 +35,36 @@ const queueTable = new Table(storageStack, "QueuesTable", {
   billingMode: BillingMode.PAY_PER_REQUEST,
 });
 
-defineTicketTables(storageStack);
+const { ticketTable, waitingTable } = defineTicketTables(storageStack);
 
 const bucket = new Bucket(storageStack, "QueueFlowFiles", {
   blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
   enforceSSL: true,
 });
 
-// Lambda permissions
-const lambda = backend.getQueues.resources.lambda;
+const handlers = {
+  queue: backend.getQueues.resources.lambda,
+  customer: backend.customer.resources.lambda,
+  staff: backend.staff.resources.lambda,
+};
 
-queueTable.grantReadData(lambda);
+backend.getQueues.addEnvironment("QUEUE_TABLE", queueTable.tableName);
+queueTable.grant(handlers.queue, "dynamodb:Scan", "dynamodb:PutItem", "dynamodb:UpdateItem");
 
-backend.getQueues.addEnvironment(
-  "QUEUE_TABLE",
-  queueTable.tableName
-);
+// DynamoDB authorizes each transaction using its underlying item operations.
+for (const fn of [backend.customer, backend.staff]) {
+  fn.addEnvironment("QUEUE_TABLE", queueTable.tableName);
+  fn.addEnvironment("TICKET_TABLE", ticketTable.tableName);
+  fn.addEnvironment("WAITING_TABLE", waitingTable.tableName);
+  const lambda = fn.resources.lambda;
+  queueTable.grant(lambda, "dynamodb:GetItem", "dynamodb:UpdateItem");
+  ticketTable.grant(lambda, "dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem");
+  waitingTable.grant(lambda, "dynamodb:Query", "dynamodb:DeleteItem");
+}
+ticketTable.grant(handlers.customer, "dynamodb:PutItem");
+waitingTable.grant(handlers.customer, "dynamodb:PutItem");
 
-// REST API
-const apiStack = backend.createStack("QueueFlowApi");
-
-const api = new RestApi(apiStack, "QueueFlowRestApi", {
-  restApiName: "QueueFlow API",
-
-  deployOptions: {
-    stageName: "dev",
-  },
-
-  defaultCorsPreflightOptions: {
-    allowOrigins: ["http://localhost:5173"],
-    allowMethods: ["GET", "OPTIONS"],
-    allowHeaders: Cors.DEFAULT_HEADERS,
-  },
-});
-
-// Cognito authorization
-const authorizer = new CognitoUserPoolsAuthorizer(
-  apiStack,
-  "QueueFlowAuthorizer",
-  {
-    cognitoUserPools: [
-      backend.auth.resources.userPool,
-    ],
-  }
-);
-
-// GET /queues
-const queues = api.root.addResource("queues");
-
-queues.addMethod(
-  "GET",
-  new LambdaIntegration(lambda),
-  {
-    authorizationType: AuthorizationType.COGNITO,
-    authorizer,
-  }
-);
+const api = defineApi(backend.createStack("QueueFlowApi"), backend.auth.resources.userPool, handlers);
 
 // Export configuration for frontend
 backend.addOutput({

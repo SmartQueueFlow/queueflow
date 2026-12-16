@@ -12,7 +12,7 @@ export type GatewayRequest = {
   };
 };
 
-type Identity = { sub: string; groups: string[] };
+export type Identity = { sub: string; groups: string[] };
 type Denial = { statusCode: 401 | 403; error: ApiError };
 
 function readGroups(value: unknown): string[] {
