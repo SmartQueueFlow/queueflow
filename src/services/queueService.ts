@@ -175,3 +175,27 @@ export async function joinQueue(
   }
   return data;
 }
+
+export async function cancelTicket(
+  queueId: string,
+  ticketId: string,
+  signal?: AbortSignal,
+): Promise<TicketResponse> {
+  const { status, data } = await apiRequest<TicketResponse>(
+    `/queues/${encodeURIComponent(queueId)}/tickets/${encodeURIComponent(ticketId)}/cancel`,
+    { method: "POST", signal },
+  );
+  if (
+    !data ||
+    !isQueueTicket(data.ticket, queueId) ||
+    data.ticket.ticketId !== ticketId ||
+    data.ticket.status !== "CANCELLED"
+  ) {
+    throw new ApiRequestError(
+      status,
+      "INVALID_RESPONSE",
+      "Expected the cancelled ticket.",
+    );
+  }
+  return data;
+}

@@ -226,3 +226,125 @@ test("a ticket from a different queue never enables joining or displays that tic
   expect(screen.queryByRole("article")).toBeNull();
   expect(joinButton().disabled).toBe(true);
 });
+
+async function openConfirmation() {
+  render(<CustomerHome userId="alice" />);
+  await select();
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel ticket" }));
+  return screen.getByRole("button", { name: "Confirm cancellation" });
+}
+
+test("Escape and Keep ticket dismiss confirmation and restore focus without cancelling", async () => {
+  respond({ ticket });
+  await openConfirmation();
+  expect(screen.getByRole("group", { name: "Cancel ticket 42?" })).toBeTruthy();
+  const keep = screen.getByRole("button", { name: "Keep ticket" });
+  expect(document.activeElement).toBe(keep);
+  fireEvent.keyDown(keep, { key: "Escape" });
+  const cancel = screen.getByRole("button", { name: "Cancel ticket" });
+  expect(document.activeElement).toBe(cancel);
+
+  fireEvent.click(cancel);
+  fireEvent.click(screen.getByRole("button", { name: "Keep ticket" }));
+  expect(document.activeElement).toBe(
+    screen.getByRole("button", { name: "Cancel ticket" }),
+  );
+  expect(screen.getByText("Waiting")).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+test("confirmation cancels once by ID and rejoining gets a new ticket", async () => {
+  const waiting = { ...ticket, ticketId: "t 42" };
+  respond({ ticket: waiting });
+  let finish!: (response: Response) => void;
+  request.mockReturnValueOnce(
+    new Promise((resolve) => {
+      finish = resolve;
+    }),
+  );
+  const confirm = await openConfirmation();
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
+  expect(screen.getByText("Cancelling ticket…")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /cancel|rejoin/i })).toBeNull();
+  await act(async () =>
+    finish(
+      Response.json({
+        ticket: { ...waiting, status: "CANCELLED", ahead: null },
+      }),
+    ),
+  );
+  expect(screen.getByText("Cancelled")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Cancel ticket" })).toBeNull();
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(request.mock.calls[2][0]).toBe(
+    "https://example.test/dev/queues/q%201/tickets/t%2042/cancel",
+  );
+  expect(request.mock.calls[2][1]?.method).toBe("POST");
+  expect(request.mock.calls[2][1]?.body).toBeUndefined();
+
+  respond({ ticket: { ...ticket, ticketId: "t43", number: 43 } });
+  fireEvent.click(screen.getByRole("button", { name: "Rejoin queue" }));
+  await screen.findByText("Waiting");
+  expect(screen.getByRole("article").textContent).toContain("Ticket 43");
+  expect(screen.getByRole("button", { name: "Cancel ticket" })).toBeTruthy();
+  expect(request.mock.calls[3][0]).toBe(
+    "https://example.test/dev/queues/q%201/tickets",
+  );
+  expect(request.mock.calls[3][1]?.method).toBe("POST");
+});
+
+test("a 409 refreshes the ticket and shows Called when staff won the race", async () => {
+  respond({ ticket });
+  respond({ code: "CONFLICT", message: "Ticket is no longer waiting." }, 409);
+  respond({ ticket: { ...ticket, status: "CALLED", ahead: null } });
+  fireEvent.click(await openConfirmation());
+  await screen.findByText("Called");
+  expect(screen.getByText("Please go to the counter now.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /cancel|join/i })).toBeNull();
+  expect(request.mock.calls.map(([, options]) => options?.method)).toEqual([
+    "GET",
+    "GET",
+    "POST",
+    "GET",
+  ]);
+  expect(request.mock.calls[3][0]).toBe(
+    "https://example.test/dev/queues/q%201/tickets/me",
+  );
+});
+
+test("a response for another ticket cannot falsely confirm cancellation or enable rejoining", async () => {
+  respond({ ticket });
+  respond({
+    ticket: { ...ticket, ticketId: "other", status: "CANCELLED", ahead: null },
+  });
+  fireEvent.click(await openConfirmation());
+  expect((await screen.findByRole("alert")).textContent).toMatch(
+    /confirm cancellation/i,
+  );
+  expect(screen.queryByText("Cancelled")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Rejoin queue" })).toBeNull();
+});
+
+test("a completed ticket allows rejoining an open queue", async () => {
+  respond({ ticket: { ...ticket, status: "COMPLETED", ahead: null } });
+  render(<CustomerHome userId="alice" />);
+  await select();
+  await screen.findByText("Completed");
+  expect(screen.queryByRole("button", { name: "Cancel ticket" })).toBeNull();
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", { name: "Rejoin queue" })
+      .disabled,
+  ).toBe(false);
+});
+
+test.each(["COMPLETED", "CANCELLED"])(
+  "a paused queue does not allow rejoining after %s",
+  async (status) => {
+    respond({ ticket: { ...ticket, queueId: paused.id, status, ahead: null } });
+    render(<CustomerHome userId="alice" />);
+    await select(paused.name);
+    await screen.findByText(/rejoin when the queue reopens/i);
+    expect(screen.queryByRole("button", { name: /cancel|join/i })).toBeNull();
+  },
+);
