@@ -34,6 +34,23 @@ npm run build
 npm run check:backend
 ```
 
+## Assign an approved Staff test user
+
+The existing Amplify auth resource defines the `Staff` group. Sign-up grants no
+group membership. The offline tests use simulated claims and need no AWS changes.
+
+After a reviewed deployment, an authorized administrator can grant test access
+in the intended test environment.
+
+1. Confirm the AWS account, region and existing Queue Flow user pool. In the
+   Amazon Cognito console, open that pool and select **Groups**.
+2. Open **Staff** and choose **Add users to group**. Verify the approved test
+   account's username and email, select only that account and confirm. If the
+   group is missing, check the deployment before continuing.
+3. Have the user sign out and back in to obtain fresh tokens. Verify membership
+   in the console and keep a separate ordinary account for access checks.
+4. When testing ends, remove the temporary membership and sign out.
+
 ## Optional AWS sandbox
 
 Each developer should use their own AWS credentials and a unique sandbox identifier. Verify the account and region first. The sandbox command creates AWS resources and may incur charges.
