@@ -1,7 +1,8 @@
 import { createHandler, notImplemented } from "../shared/http";
+import { join } from "./join";
 
 export const handler = createHandler("customer", {
-  join: notImplemented,
+  join,
   getMine: notImplemented,
   cancel: notImplemented,
 });
