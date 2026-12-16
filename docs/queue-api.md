@@ -7,7 +7,7 @@ request and response bodies. Import them with `import type`.
 ## Compatibility with the current app
 
 All nine operations are registered in the [backend module map](backend-module-map.md).
-`GET /queues` and `POST /queues` return public queue summaries. The list
+`GET /queues`, `POST /queues` and `PATCH /queues/{id}` return public queue summaries. The list
 handler reads all DynamoDB pages and maps `queueId` to `id`. It skips legacy
 rows without a usable ID, name or recognized status and leaves them unchanged.
 The remaining routes return 501 after identity and Staff checks. CORS allows
@@ -58,11 +58,13 @@ stable ID and opens the queue.
 
 **Staff.** Set admissions to `OPEN` or `PAUSED`. Repeating the current status
 succeeds. Pausing blocks new admissions while existing tickets remain
-serviceable. Changing status preserves the queue's number sequence.
+serviceable. Changing status preserves the queue's number sequence and current ticket.
 
 - Body `UpdateQueueRequest` — `{"status":"PAUSED"}`
 - 200 `QueueResponse` — `{"queue":{"id":"q1","name":"Reception","status":"PAUSED"}}`
+- 400 `ApiError` — `{"code":"INVALID_REQUEST","message":"Status must be OPEN or PAUSED."}`
 - 403 `ApiError` — `{"code":"FORBIDDEN","message":"Only staff can change admissions."}`
+- 404 `ApiError` — `{"code":"NOT_FOUND","message":"Queue not found."}`
 
 ## Customer tickets
 

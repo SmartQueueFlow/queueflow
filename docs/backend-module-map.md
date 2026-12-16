@@ -1,7 +1,8 @@
 # Queue Flow backend handoff
 
-`GET /queues` lists queues for signed-in users and `POST /queues` creates
-queues for Staff. The other seven [REST operations](queue-api.md) return
+`GET /queues` lists queues for signed-in users. Staff can create queues with
+`POST /queues` and pause or reopen admissions with `PATCH /queues/{id}`.
+The other six [REST operations](queue-api.md) return
 HTTP 501 with `code: "NOT_IMPLEMENTED"` after authorization.
 
 ## Where to work
