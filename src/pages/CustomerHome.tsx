@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Flex, Heading, Loader } from "@aws-amplify/ui-react";
 import type { Queue, Ticket } from "../../shared/queue";
 import TicketCard from "../components/TicketCard";
+import { useTicketPolling } from "../hooks/useTicketPolling";
 import {
   ApiRequestError,
   cancelTicket,
@@ -167,7 +168,7 @@ export default function CustomerHome({ userId }: { userId?: string }) {
 type TicketState =
   | { status: "checking" | "joining" }
   | { status: "cancelling"; ticket: Ticket }
-  | { status: "ready"; ticket: Ticket | null }
+  | { status: "ready"; ticket: Ticket | null; retrying?: boolean }
   | { status: "error"; message: string };
 
 function ticketMessage(
@@ -221,6 +222,19 @@ function QueueTicket({
   }, [queue.id]);
 
   const ticket = "ticket" in state ? state.ticket : null;
+  useTicketPolling(state.status === "ready" ? state.ticket : null, {
+    onUpdate: (ticket) => setState({ status: "ready", ticket }),
+    onRetry: () => setState({ status: "ready", ticket, retrying: true }),
+    onFailure: (error) =>
+      setState({
+        status: "error",
+        message: requestMessage(
+          error,
+          "Couldn’t update your ticket. Refresh to try again.",
+        ),
+      }),
+  });
+
   const terminal =
     ticket?.status === "CANCELLED" || ticket?.status === "COMPLETED";
   const canJoin =
@@ -296,6 +310,11 @@ function QueueTicket({
     return (
       <>
         <TicketCard queueName={queue.name} ticket={ticket} />
+        {state.status === "ready" && state.retrying && (
+          <p role="status">
+            Couldn’t update your ticket. Retrying automatically…
+          </p>
+        )}
         {state.status === "cancelling" && (
           <p role="status">Cancelling ticket…</p>
         )}
