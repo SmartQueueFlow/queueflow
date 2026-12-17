@@ -1,29 +1,13 @@
-import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import {
-  DynamoDBDocumentClient,
-  GetCommand,
-  QueryCommand,
-  TransactWriteCommand,
-} from "@aws-sdk/lib-dynamodb";
+import { GetCommand, QueryCommand, TransactWriteCommand } from "@aws-sdk/lib-dynamodb";
 import type { ApiError, TicketResponse } from "../../../shared/queue";
 import { firstWaitingQuery, queueKey, ticketKey, waitingKey } from "../../storage/keys";
 import { json, type Action } from "../shared/http";
+import { client, isContention } from "./storage";
 
-const client = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const maxAttempts = 4;
 
 function conflict(message: string) {
   return json(409, { code: "CONFLICT", message } satisfies ApiError);
-}
-
-function isContention(error: unknown) {
-  if (!(error instanceof Error)) return false;
-  if (error.name === "TransactionConflictException") return true;
-  if (error.name !== "TransactionCanceledException") return false;
-  const reasons = "CancellationReasons" in error && error.CancellationReasons;
-  return !Array.isArray(reasons) || reasons.every(({ Code }) =>
-    Code === "None" || Code === "ConditionalCheckFailed" || Code === "TransactionConflict"
-  );
 }
 
 function claimTicket(queueId: string, ticketId: string, number: number) {
