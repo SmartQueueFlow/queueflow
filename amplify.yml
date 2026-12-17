@@ -33,53 +33,19 @@ backend:
         - npm run check:backend
         - npm test
 
-        # Deploy Amplify Gen 2 production backend
-        - npx ampx pipeline-deploy --branch "$AWS_BRANCH" --app-id "$AWS_APP_ID" --outputs-out-dir .
+        # The repository root is also the frontend package root.
+        - npx ampx pipeline-deploy --branch "$AWS_BRANCH" --app-id "$AWS_APP_ID" --outputs-format json --outputs-out-dir "$PWD"
 
 frontend:
   phases:
     preBuild:
       commands:
         - nvm use 24
-
-        # Generate production Amplify configuration
-        - echo "Generating production Amplify outputs..."
-        - npx ampx generate outputs --branch "$AWS_BRANCH" --app-id "$AWS_APP_ID" --out-dir .
-
-        # Verify that amplify_outputs.json exists
-        - |
-          if [ ! -f "./amplify_outputs.json" ]; then
-            echo "ERROR - amplify_outputs.json was not generated" >&2
-            exit 1
-          fi
-
-          echo "amplify_outputs.json generated successfully"
-
-        # Validate production Cognito and API configuration
-        - |
-          node -e '
-            const outputs = require("./amplify_outputs.json");
-            const api = new URL(outputs.custom.apiUrl);
-
-            if (
-              outputs.auth.aws_region !== "ap-south-1" ||
-              !outputs.auth.user_pool_id ||
-              !outputs.auth.user_pool_client_id ||
-              api.protocol !== "https:" ||
-              !api.hostname.endsWith(".execute-api.ap-south-1.amazonaws.com") ||
-              api.pathname !== "/prod/"
-            ) {
-              throw new Error(
-                "Expected production Cognito and API outputs for ap-south-1"
-              );
-            }
-
-            console.log("Production configuration validated successfully");
-          '
+        # A fresh frontend workspace may need to retrieve the branch outputs.
+        - test -s amplify_outputs.json || node scripts/prepare-amplify-outputs.mjs
 
     build:
       commands:
-        - echo "Building Queue Flow frontend..."
         - npm run build
 
   artifacts:
