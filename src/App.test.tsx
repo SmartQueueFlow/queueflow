@@ -12,7 +12,7 @@ import { fetchAuthSession } from "aws-amplify/auth";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import type { ListQueuesResponse } from "../shared/queue";
-import { getQueues } from "./services/queueService";
+import { getMyTicket, getQueues } from "./services/queueService";
 
 vi.mock("aws-amplify/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("aws-amplify/auth")>()),
@@ -152,6 +152,41 @@ test("signing out cancels an outstanding queue request", () => {
   expect(signal?.aborted).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Sign Out" }));
   expect(signal?.aborted).toBe(true);
+});
+
+test("signing out aborts the live ticket request and stops future polls", async () => {
+  vi.useFakeTimers();
+  try {
+    localStorage.setItem("queueflow:selectedQueue:user-1", "q1");
+    const lookup = vi.mocked(getMyTicket).mockClear();
+    lookup.mockResolvedValueOnce({
+      ticket: {
+        queueId: "q1",
+        ticketId: "t1",
+        number: 1,
+        status: "CALLED",
+        ahead: null,
+      },
+    });
+    lookup.mockReturnValueOnce(new Promise(() => {}));
+    await act(async () => {
+      render(<App />);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    const signal = lookup.mock.calls[1][1];
+    expect(signal?.aborted).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Sign Out" }));
+    expect(signal?.aborted).toBe(true);
+    fireEvent(window, new Event("online"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(lookup).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test.each([
