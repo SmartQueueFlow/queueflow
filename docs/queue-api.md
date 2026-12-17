@@ -11,7 +11,7 @@ All nine operations are registered in the [backend module map](backend-module-ma
 handler reads all DynamoDB pages and maps `queueId` to `id`. It skips legacy
 rows without a usable ID, name or recognized status and leaves them unchanged.
 Signed-in users can join, recover and cancel tickets. Staff can call and complete
-tickets. Only `GET /queues/{id}/service` returns 501 after Staff checks. CORS allows
+tickets and view the current ticket and waiting count. CORS allows
 GET, POST, PATCH and OPTIONS from `http://localhost:5173`.
 
 ## Requests and errors
@@ -110,11 +110,13 @@ call that wins the race makes cancellation fail with 409.
 ### GET /queues/{id}/service
 
 **Staff.** Return the current called ticket or `null` when the counter is free.
-`waitingCount` counts only waiting tickets in this queue.
+`waitingCount` counts only waiting tickets in this queue. The response excludes
+customer identities.
 
 - 200 `GetServiceResponse` — `{"current":{"ticketId":"t43","queueId":"q1","number":43,"status":"CALLED","ahead":null},"waitingCount":2}`
 - 200 `GetServiceResponse` — `{"current":null,"waitingCount":0}`
-- 403 `ApiError` — `{"code":"FORBIDDEN","message":"Only staff can view counter service."}`
+- 403 `ApiError` — `{"code":"FORBIDDEN","message":"Staff membership is required."}`
+- 404 `ApiError` — `{"code":"NOT_FOUND","message":"Queue not found."}`
 
 ### POST /queues/{id}/next
 
