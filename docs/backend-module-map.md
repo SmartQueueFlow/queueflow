@@ -2,10 +2,11 @@
 
 `GET /queues` lists queues for signed-in users, who can join through
 `POST /queues/{id}/tickets`. Staff can create queues with `POST /queues`,
-pause or reopen admissions with `PATCH /queues/{id}` and call the oldest
-waiting ticket with `POST /queues/{id}/next`, even while paused.
-The other four [REST operations](queue-api.md) return
-HTTP 501 with `code: "NOT_IMPLEMENTED"` after authorization.
+pause or reopen admissions with `PATCH /queues/{id}`, call the oldest waiting
+ticket with `POST /queues/{id}/next` and complete it with
+`POST /queues/{id}/tickets/{ticketId}/complete`, even while paused.
+Only `GET /queues/{id}/service` still returns HTTP 501 after authorization.
+See the [REST contract](queue-api.md) for request and response examples.
 
 ## Where to work
 

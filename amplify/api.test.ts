@@ -92,7 +92,7 @@ test.each(contract)("%s %s checks identity and permissions before dispatch", asy
   const authorized = { ...claims, "cognito:groups": "Staff" };
   const result = await handler({ ...event, requestContext: { authorizer: { claims: authorized } } });
   expect(result.headers?.["Access-Control-Allow-Origin"]).toBe(origin);
-  if (target === "queue" || resource === "/queues/{id}/next") {
+  if (resource !== "/queues/{id}/service") {
     // Staff reach validation with no name, status or path parameters.
     expect(result.statusCode).toBe(400);
     expect(JSON.parse(result.body).code).toBe("INVALID_REQUEST");
