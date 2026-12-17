@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, Flex, Heading, Loader, TextField } from "@aws-amplify/ui-react";
 import type { Queue, QueueResponse, QueueStatus } from "../../shared/queue";
+import StaffCounter, { type CounterAction } from "../components/StaffCounter";
 import { ApiRequestError, apiRequest, getQueues } from "../services/queueService";
 import styles from "./StaffHome.module.css";
 
@@ -38,12 +39,13 @@ export default function StaffHome() {
   const [name, setName] = useState("");
   const [invalid, setInvalid] = useState(false);
   const [pending, setPending] = useState<Action["type"] | null>("load");
+  const [counterAction, setCounterAction] = useState<CounterAction | null>(null);
   const [failure, setFailure] = useState<Action["type"] | "forbidden" | "expired">();
   const active = useRef<AbortController | null>(null);
   const selectedRow = useRef<HTMLButtonElement>(null);
   const selected = queues.find((queue) => queue.id === selectedId);
   const paused = selected?.status === "PAUSED";
-  const busy = pending !== null;
+  const busy = pending !== null || counterAction !== null;
   const trimmed = name.trim();
   const length = [...trimmed].length;
 
@@ -174,14 +176,20 @@ export default function StaffHome() {
           <div className={styles.controls}>
             {selected && (
               <section className={styles.admissions} aria-label="Admissions">
-                <div role="status">
-                  <h3>{selected.name}</h3>
-                  <p>
-                    {paused
-                      ? "Admissions paused. Existing tickets can still be served."
-                      : "Admissions open. Customers can join this queue."}
-                  </p>
-                </div>
+                <h3>{selected.name}</h3>
+                <StaffCounter
+                  key={selected.id}
+                  queueId={selected.id}
+                  disabled={pending !== null}
+                  action={counterAction}
+                  onAction={setCounterAction}
+                  onDenied={setFailure}
+                />
+                <p role="status">
+                  {paused
+                    ? "Admissions paused. Existing tickets can still be served."
+                    : "Admissions open. Customers can join this queue."}
+                </p>
                 {failure === "update" && (
                   <p role="alert" className={styles.error}>
                     Couldn’t update admissions. Please try again.

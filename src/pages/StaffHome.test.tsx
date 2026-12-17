@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Queue } from "../../shared/queue";
 import StaffHome from "./StaffHome";
@@ -13,6 +13,8 @@ vi.mock("aws-amplify/auth", async (original) => ({
 }));
 
 const request = vi.fn<typeof fetch>();
+const snapshots = vi.fn<typeof fetch>();
+const empty = { current: null, waitingCount: 0 };
 const open: Queue = { id: "q /1", name: "Reception", status: "OPEN" };
 const paused: Queue = { id: "q2", name: "Collections", status: "PAUSED" };
 const url = "https://example.test/dev/queues";
@@ -32,11 +34,17 @@ async function load(queues: Queue[] = [open, paused]) {
 }
 
 beforeEach(() => {
-  vi.stubGlobal("fetch", request.mockReset());
+  request.mockReset();
+  snapshots.mockReset().mockImplementation(async () => Response.json(empty));
+  vi.stubGlobal("fetch", (path: string, options: RequestInit) =>
+    path.endsWith("/service") ? snapshots(path, options) : request(path, options),
+  );
 });
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -167,4 +175,185 @@ test("leaving Staff home aborts an outstanding admissions request", async () => 
   expect(signal?.aborted).toBe(false);
   unmount();
   expect(signal?.aborted).toBe(true);
+});
+
+const called = {
+  ticketId: "t /7",
+  queueId: open.id,
+  number: 7,
+  status: "CALLED",
+  ahead: null,
+};
+
+function counter() {
+  return within(screen.getByRole("region", { name: "Service counter" }));
+}
+
+function snapshot(waitingCount: number, current: typeof called | null = null) {
+  snapshots.mockResolvedValueOnce(Response.json({ current, waitingCount }));
+}
+
+function delaySnapshot() {
+  let resolve!: (response: Response) => void;
+  snapshots.mockReturnValueOnce(
+    new Promise<Response>((finish) => {
+      resolve = finish;
+    }),
+  );
+  return resolve;
+}
+
+test("an empty counter shows no number and disables both actions", async () => {
+  await load();
+  await counter().findByText("None");
+  expect(counter().getByText("0")).toBeTruthy();
+  expect(button("Call next").disabled).toBe(true);
+  expect(button("Complete").disabled).toBe(true);
+  expect(snapshots).toHaveBeenCalledWith(
+    url + "/q%20%2F1/service",
+    expect.objectContaining({ method: "GET" }),
+  );
+});
+
+test("a paused queue drains by keyboard-accessible buttons and stays locked through refresh", async () => {
+  const ticket = { ...called, queueId: paused.id };
+  snapshot(1);
+  await load([paused]);
+  await counter().findByText("1");
+  const call = button("Call next");
+  call.focus();
+  expect(document.activeElement).toBe(call);
+  expect(call.type).toBe("button");
+  const finishRead = delaySnapshot();
+  respond({ ticket });
+  await act(async () => {
+    call.click();
+    call.click();
+  });
+  expect(button("Calling…").disabled).toBe(true);
+  expect(button("Complete").disabled).toBe(true);
+  expect(button("Refresh").disabled).toBe(true);
+  expect(snapshots).toHaveBeenCalledTimes(2);
+  await act(async () => finishRead(Response.json({ current: ticket, waitingCount: 0 })));
+  expect(counter().getByText("#7")).toBeTruthy();
+  expect(button("Call next").disabled).toBe(true);
+  const complete = button("Complete");
+  complete.focus();
+  expect(document.activeElement).toBe(complete);
+  expect(complete.type).toBe("button");
+  respond({ ticket: { ...ticket, status: "COMPLETED" } });
+  fireEvent.click(complete);
+  fireEvent.click(complete);
+  expect(button("Completing…").disabled).toBe(true);
+  await counter().findByText("None");
+  expect(button("Complete").disabled).toBe(true);
+  expect(button("Reopen queue").disabled).toBe(false);
+  expect(
+    request.mock.calls
+      .slice(1)
+      .map(([path, options]) => [path, options?.method, options?.body]),
+  ).toEqual([
+    [url + "/q2/next", "POST", undefined],
+    [url + "/q2/tickets/t%20%2F7/complete", "POST", undefined],
+  ]);
+  expect(snapshots).toHaveBeenCalledTimes(3);
+});
+
+test.each(["Call next", "Complete"])(
+  "%s refreshes after a competing operator wins without retrying the write",
+  async (action) => {
+    snapshot(2, action === "Complete" ? called : null);
+    await load();
+    await counter().findByText("2");
+    respond({ code: "CONFLICT" }, 409);
+    snapshot(1, { ...called, ticketId: "winner", number: 9 });
+    fireEvent.click(button(action));
+    expect((await counter().findByRole("alert")).textContent).toMatch(/queue changed/i);
+    expect(counter().getByText("#9")).toBeTruthy();
+    expect(counter().getByText("1")).toBeTruthy();
+    expect(button("Call next").disabled).toBe(true);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(snapshots).toHaveBeenCalledTimes(2);
+  },
+);
+
+test("a late response for the previous queue cannot replace the selected counter", async () => {
+  const finishLate = delaySnapshot();
+  snapshot(4);
+  await load();
+  fireEvent.click(button("Select queue: Collections"));
+  await counter().findByText("4");
+  expect(snapshots.mock.calls[0][1]?.signal?.aborted).toBe(true);
+  expect(snapshots.mock.calls[1][0]).toBe(url + "/q2/service");
+  await act(async () => finishLate(Response.json({ current: called, waitingCount: 1 })));
+  expect(counter().queryByText("#7")).toBeNull();
+  expect(counter().getByText("4")).toBeTruthy();
+});
+
+test("polls only while visible, skips overlapping reads and refreshes on return", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  snapshot(1);
+  await load();
+  await counter().findByText("1");
+  const finishLate = delaySnapshot();
+  await act(async () => vi.advanceTimersByTimeAsync(20_000));
+  expect(snapshots).toHaveBeenCalledTimes(2);
+  hidden.mockReturnValue(true);
+  fireEvent(document, new Event("visibilitychange"));
+  expect(snapshots.mock.calls[1][1]?.signal?.aborted).toBe(true);
+  await act(async () => vi.advanceTimersByTimeAsync(30_000));
+  expect(snapshots).toHaveBeenCalledTimes(2);
+  snapshot(0, called);
+  hidden.mockReturnValue(false);
+  fireEvent(document, new Event("visibilitychange"));
+  await counter().findByText("#7");
+  await act(async () => finishLate(Response.json(empty)));
+  expect(counter().getByText("#7")).toBeTruthy();
+  cleanup();
+  await act(async () => vi.advanceTimersByTimeAsync(10_000));
+  expect(snapshots).toHaveBeenCalledTimes(3);
+});
+
+test("a slow poll cannot overwrite the snapshot after a call", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  snapshot(2);
+  await load();
+  await counter().findByText("2");
+  const finishLate = delaySnapshot();
+  await act(async () => vi.advanceTimersByTimeAsync(10_000));
+  respond({ ticket: called });
+  snapshot(1, called);
+  fireEvent.click(button("Call next"));
+  await counter().findByText("#7");
+  expect(snapshots.mock.calls[1][1]?.signal?.aborted).toBe(true);
+  await act(async () => finishLate(Response.json(empty)));
+  expect(counter().getByText("#7")).toBeTruthy();
+});
+
+test("a mismatched current ticket disables actions until a valid poll arrives", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  snapshot(1, { ...called, queueId: paused.id });
+  await load();
+  await counter().findByRole("alert");
+  expect(counter().queryByText("#7")).toBeNull();
+  expect(button("Complete").disabled).toBe(true);
+  expect(button("Call next").disabled).toBe(true);
+  snapshot(1);
+  await act(async () => vi.advanceTimersByTimeAsync(10_000));
+  expect(button("Call next").disabled).toBe(false);
+  expect(counter().queryByRole("alert")).toBeNull();
+});
+
+test("revoked Staff access stops polling and removes controls", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  snapshot(1);
+  await load();
+  await counter().findByText("1");
+  respond({}, 403);
+  fireEvent.click(button("Call next"));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/staff access/i);
+  expect(screen.queryByRole("button")).toBeNull();
+  await act(async () => vi.advanceTimersByTimeAsync(20_000));
+  expect(snapshots).toHaveBeenCalledTimes(1);
 });
