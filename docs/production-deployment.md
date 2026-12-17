@@ -55,13 +55,28 @@ files, AWS profiles, private keys and generated outputs out of source control.
    `npx ampx pipeline-deploy --branch "$AWS_BRANCH" --app-id "$AWS_APP_ID"`
    provisions the branch backend and generates root `amplify_outputs.json`.
    Do not run a sandbox command in Hosting or upload a developer's outputs.
-3. The frontend phase checks the generated Cognito region, pool and client
-   plus the HTTPS Mumbai API endpoint and `/prod/` stage. A failed check stops
-   publication. Investigate the target and generator before rebuilding.
-   `npm run build` runs TypeScript and Vite. Only `dist` is published.
+3. If the root file is absent or empty in the frontend workspace, the
+   [output preparation script](../scripts/prepare-amplify-outputs.mjs) runs
+   `npx ampx generate outputs` for the same app ID and branch before the build.
+   This reads the existing branch backend. It cannot provision a missing one.
+   `npm run build` runs the same check immediately before TypeScript, including
+   when invoked directly. It validates the Cognito region, pool and client and
+   the HTTPS Mumbai API endpoint with its `/prod/` stage. Only `dist` is published.
 4. [main.tsx](../src/main.tsx) configures Amplify from the generated file.
    [apiConfig.ts](../src/services/apiConfig.ts) reads `custom.apiUrl` including
    the stage. Rebuild the branch after API or auth changes to refresh the bundle.
+
+### If the build cannot resolve amplify_outputs.json
+
+Check the failed job's commit and working directory. The repository root must
+contain `amplify.yml`, `package.json`, `amplify/backend.ts` and `src/`. Look for
+the dependency install, successful `pipeline-deploy` and the message
+`Verified root amplify_outputs.json before TypeScript compilation.` in order.
+If the install or deployment is absent, check the connected branch, app root
+and full-stack build settings. If retrieval fails, verify that this app's
+`main` backend exists and the service role can read its outputs. Keep the
+file ignored by Git and avoid printing its contents. Local builds use the
+existing sandbox file with `AWS_APP_ID` and `AWS_BRANCH` unset.
 
 ## Infrastructure and access
 
