@@ -92,14 +92,9 @@ test.each(contract)("%s %s checks identity and permissions before dispatch", asy
   const authorized = { ...claims, "cognito:groups": "Staff" };
   const result = await handler({ ...event, requestContext: { authorizer: { claims: authorized } } });
   expect(result.headers?.["Access-Control-Allow-Origin"]).toBe(origin);
-  if (resource !== "/queues/{id}/service") {
-    // Staff reach validation with no name, status or path parameters.
-    expect(result.statusCode).toBe(400);
-    expect(JSON.parse(result.body).code).toBe("INVALID_REQUEST");
-    return;
-  }
-  expect(result.statusCode).toBe(501);
-  expect(JSON.parse(result.body).code).toBe("NOT_IMPLEMENTED");
+  // Staff reach validation with no name, status or path parameters.
+  expect(result.statusCode).toBe(400);
+  expect(JSON.parse(result.body).code).toBe("INVALID_REQUEST");
 });
 
 test("a route sent to the wrong Lambda cannot fall through to a different operation", async () => {

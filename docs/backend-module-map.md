@@ -5,7 +5,8 @@
 pause or reopen admissions with `PATCH /queues/{id}`, call the oldest waiting
 ticket with `POST /queues/{id}/next` and complete it with
 `POST /queues/{id}/tickets/{ticketId}/complete`, even while paused.
-Only `GET /queues/{id}/service` still returns HTTP 501 after authorization.
+Staff can read the current ticket and waiting count through
+`GET /queues/{id}/service` in `amplify/functions/staff/service.ts`.
 See the [REST contract](queue-api.md) for request and response examples.
 
 ## Where to work
@@ -79,7 +80,7 @@ Use these relative paths from `amplify/functions/customer/handler.ts`.
 | `../shared/http` | `createHandler`, `json`, `notImplemented`, types `Action`, `Request` |
 | `../shared/auth` | `requireUser`, `requireStaff`, types `Identity`, `GatewayRequest` |
 | `../shared/routes` | `routes`, `allowedOrigin`, type `Route` |
-| `../../storage/keys` | `queueKey`, `ticketKey`, `activeKey`, `latestKey`, `waitingKey`, `firstWaitingQuery`, types `QueueRecord`, `TicketRecord` |
+| `../../storage/keys` | `queueKey`, `ticketKey`, `activeKey`, `latestKey`, `waitingKey`, `waitingQuery`, `firstWaitingQuery`, types `QueueRecord`, `TicketRecord` |
 | `../../../shared/queue` | Public DTOs including `Ticket`, `TicketResponse`, `GetMyTicketResponse` and `ApiError`. Use `import type`. |
 
 ```ts

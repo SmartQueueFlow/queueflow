@@ -37,13 +37,16 @@ export function waitingKey(queueId: string, ticketNumber: number) {
   return { queueId, ticketNumber };
 }
 
-export function firstWaitingQuery(tableName: string, queueId: string): QueryCommandInput {
+export function waitingQuery(tableName: string, queueId: string): QueryCommandInput {
   return {
     TableName: tableName,
     KeyConditionExpression: "queueId = :queueId",
     ExpressionAttributeValues: { ":queueId": queueId },
     ConsistentRead: true,
     ScanIndexForward: true,
-    Limit: 1,
   };
+}
+
+export function firstWaitingQuery(tableName: string, queueId: string): QueryCommandInput {
+  return { ...waitingQuery(tableName, queueId), Limit: 1 };
 }
