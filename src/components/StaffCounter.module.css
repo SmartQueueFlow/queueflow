@@ -1,0 +1,37 @@
+.counter {
+  display: grid;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid #c5dce0;
+}
+
+.metrics,
+.actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.metrics dt {
+  color: #354a5b;
+  font-size: 0.9rem;
+}
+
+.metrics dd {
+  margin: 0.15rem 0 0;
+  font-size: 1.625rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.counter p[role="alert"] {
+  margin: 0;
+  color: #804500;
+}
+
+@media (max-width: 27rem) {
+  .actions {
+    grid-template-columns: 1fr;
+  }
+}
