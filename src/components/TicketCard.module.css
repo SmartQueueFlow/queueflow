@@ -1,0 +1,78 @@
+.card {
+  display: flex;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  border: 1px solid #d8e1e8;
+  border-radius: 0.875rem;
+  background: #fff;
+  color: #182e41;
+  box-shadow: 0 2px 5px #182e410a;
+}
+
+.number {
+  flex: 1 1 8rem;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  gap: 0.25rem;
+  padding: 1rem;
+  background: #e9f7fa;
+  color: #03596b;
+  font-weight: 600;
+}
+
+.number strong {
+  font-size: 2.25rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.details {
+  flex: 5 1 18rem;
+  min-width: 0;
+  padding: 1.25rem;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.header h3 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.details p {
+  margin: 0.75rem 0 0;
+  line-height: 1.5;
+  color: #475969;
+}
+
+.badge {
+  border-radius: 1rem;
+  padding: 0.2rem 0.65rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  background: #e9eef3;
+  color: #354a5b;
+}
+
+.badge[data-status="WAITING"] {
+  background: #fff0cd;
+  color: #804500;
+}
+
+.badge[data-status="CALLED"] {
+  background: #086147;
+  color: #fff;
+}
+
+.badge[data-status="COMPLETED"] {
+  background: #dcf6ed;
+  color: #086147;
+}
