@@ -2,8 +2,9 @@ import { Stack } from "aws-cdk-lib";
 import { Template } from "aws-cdk-lib/assertions";
 import { UserPool } from "aws-cdk-lib/aws-cognito";
 import { Function } from "aws-cdk-lib/aws-lambda";
-import { expect, test, vi } from "vitest";
-import { defineApi } from "./api";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { apiEnvironment, defineApi } from "./api";
+import { json } from "./functions/shared/http";
 import { handler as queue } from "./functions/get-queues/handler";
 import { handler as customer } from "./functions/customer/handler";
 import { handler as staff } from "./functions/staff/handler";
@@ -15,6 +16,9 @@ vi.mock("@aws-sdk/lib-dynamodb", () => ({
 }));
 
 const origin = "http://localhost:5173";
+const production = "https://queueflow.happycloud.work";
+beforeEach(() => { vi.stubEnv("QUEUE_ALLOWED_ORIGIN", origin); });
+afterEach(() => vi.unstubAllEnvs());
 const handlers = { queue, customer, staff };
 const contract = [
   ["GET", "/queues", "queue", "user"],
@@ -28,15 +32,23 @@ const contract = [
   ["POST", "/queues/{id}/tickets/{ticketId}/complete", "staff", "staff"],
 ] as const;
 
-test("the REST API protects every operation and allows browser preflight and errors", () => {
+test.each([
+  [undefined, "dev", origin],
+  ["main", "prod", production],
+] as const)("the %s REST API protects every operation and scopes preflight and errors", (branch, stage, expectedOrigin) => {
   const stack = new Stack();
-  const pool = UserPool.fromUserPoolId(stack, "Pool", "eu-north-1_example");
+  const pool = UserPool.fromUserPoolId(stack, "Pool", "ap-south-1_example");
   const api = defineApi(stack, pool, {
     queue: Function.fromFunctionName(stack, "Queue", "test-queue"),
     customer: Function.fromFunctionName(stack, "Customer", "test-customer"),
     staff: Function.fromFunctionName(stack, "Staff", "test-staff"),
-  });
+  }, apiEnvironment(branch));
   const template = Template.fromStack(stack);
+  template.hasResourceProperties("AWS::ApiGateway::Stage", { StageName: stage });
+  if (branch === "main") {
+    template.resourceCountIs("AWS::ApiGateway::Account", 0);
+    expect(JSON.stringify(template.toJSON())).not.toContain(origin);
+  }
   const methods = Object.values(template.findResources("AWS::ApiGateway::Method"))
     .map((item) => item.Properties);
   const authorizers = template.findResources("AWS::ApiGateway::Authorizer");
@@ -58,7 +70,7 @@ test("the REST API protects every operation and allows browser preflight and err
     const options = atPath.find((m) => m.HttpMethod === "OPTIONS");
     expect(options).toMatchObject({ AuthorizationType: "NONE", Integration: { Type: "MOCK" } });
     const headers = options.Integration.IntegrationResponses[0].ResponseParameters;
-    expect(headers["method.response.header.Access-Control-Allow-Origin"]).toBe(`'${origin}'`);
+    expect(headers["method.response.header.Access-Control-Allow-Origin"]).toBe(`'${expectedOrigin}'`);
     expect(headers["method.response.header.Access-Control-Allow-Methods"]).toContain(method);
     expect(headers["method.response.header.Access-Control-Allow-Headers"]).toContain("Authorization");
     expect(headers["method.response.header.Access-Control-Allow-Headers"]).toContain("Content-Type");
@@ -67,10 +79,31 @@ test("the REST API protects every operation and allows browser preflight and err
   for (const type of ["DEFAULT_4XX", "DEFAULT_5XX"]) {
     template.hasResourceProperties("AWS::ApiGateway::GatewayResponse", {
       ResponseType: type,
-      ResponseParameters: { "gatewayresponse.header.Access-Control-Allow-Origin": `'${origin}'` },
+      ResponseParameters: { "gatewayresponse.header.Access-Control-Allow-Origin": `'${expectedOrigin}'` },
     });
   }
 }, 30_000);
+
+test("all three proxies use the production origin for successes and errors", async () => {
+  vi.stubEnv("QUEUE_ALLOWED_ORIGIN", apiEnvironment("main").allowedOrigin);
+  for (const [httpMethod, resource, target] of contract) {
+    const event = { httpMethod, resource, headers: { Origin: "https://unapproved.example" } };
+    const response = await handlers[target](event);
+    expect(response.statusCode).toBe(401);
+    expect(response.headers?.["Access-Control-Allow-Origin"]).toBe(production);
+  }
+  for (const code of [200, 201, 400, 403, 404, 409, 500]) {
+    const { headers } = json(code, {});
+    expect(headers?.["Access-Control-Allow-Origin"]).toBe(production);
+    expect(headers?.["Access-Control-Allow-Headers"]).toContain("Authorization");
+    expect(headers?.["Access-Control-Allow-Methods"]).toContain("PATCH");
+  }
+});
+
+test.each([undefined, "*"])("an unsafe or missing Lambda origin (%s) fails closed", (value) => {
+  vi.stubEnv("QUEUE_ALLOWED_ORIGIN", value);
+  expect(json(200, {}).headers?.["Access-Control-Allow-Origin"]).toBeUndefined();
+});
 
 test.each(contract)("%s %s checks identity and permissions before dispatch", async (
   httpMethod, resource, target, access,

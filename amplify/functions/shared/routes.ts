@@ -12,4 +12,7 @@ export const routes = [
 ] as const;
 
 export type Route = (typeof routes)[number];
-export const allowedOrigin = "http://localhost:5173";
+export const allowMethods = ["GET", "POST", "PATCH", "OPTIONS"];
+export const allowHeaders = [
+  "Content-Type", "Authorization", "X-Amz-Date", "X-Api-Key", "X-Amz-Security-Token", "X-Amz-User-Agent",
+];

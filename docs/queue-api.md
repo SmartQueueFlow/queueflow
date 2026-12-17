@@ -12,12 +12,13 @@ handler reads all DynamoDB pages and maps `queueId` to `id`. It skips legacy
 rows without a usable ID, name or recognized status and leaves them unchanged.
 Signed-in users can join, recover and cancel tickets. Staff can call and complete
 tickets and view the current ticket and waiting count. CORS allows
-GET, POST, PATCH and OPTIONS from `http://localhost:5173`.
+GET, POST, PATCH and OPTIONS from `https://queueflow.happycloud.work` in
+production and `http://localhost:5173` in development.
 
 ## Requests and errors
 
 - Append paths to `custom.apiUrl` from `amplify_outputs.json`. Keep the stage
-  path (currently `/dev/`) and use one slash at the join.
+  path (`/prod/` or `/dev/`) and use one slash at the join.
 - Send the Cognito ID token in `Authorization` on every operation. **Staff**
   requires membership in the verified Cognito group `Staff`. **Signed in**
   includes staff. Identify the caller by the verified `sub`. Ignore any

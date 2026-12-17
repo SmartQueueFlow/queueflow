@@ -67,9 +67,11 @@ includes Staff. The response column gives the target success body.
 | POST /queues/{id}/next | Staff · `next` | Staff | None | `TicketResponse` |
 | POST /queues/{id}/tickets/{ticketId}/complete | Staff · `complete` | Staff | None | `TicketResponse` |
 
-API Gateway answers unauthenticated OPTIONS preflight for
-`http://localhost:5173`. The frontend base URL remains `custom.apiUrl` with
-the `/dev/` stage. Lambda responses and gateway 4xx/5xx errors allow that origin.
+API Gateway answers unauthenticated OPTIONS preflight. The frontend reads the
+full stage URL from `custom.apiUrl`. The [production deployment](production-deployment.md)
+uses `/prod/` and `https://queueflow.happycloud.work`. Sandboxes use `/dev/`
+and `http://localhost:5173`. Gateway errors and Lambda responses use the same
+origin as preflight. CDK sets `QUEUE_ALLOWED_ORIGIN` on each routed Lambda.
 
 ## Handler interfaces and imports
 
@@ -79,7 +81,7 @@ Use these relative paths from `amplify/functions/customer/handler.ts`.
 | --- | --- |
 | `../shared/http` | `createHandler`, `json`, `notImplemented`, types `Action`, `Request` |
 | `../shared/auth` | `requireUser`, `requireStaff`, types `Identity`, `GatewayRequest` |
-| `../shared/routes` | `routes`, `allowedOrigin`, type `Route` |
+| `../shared/routes` | `routes`, `allowMethods`, `allowHeaders`, type `Route` |
 | `../../storage/keys` | `queueKey`, `ticketKey`, `activeKey`, `latestKey`, `waitingKey`, `waitingQuery`, `firstWaitingQuery`, types `QueueRecord`, `TicketRecord` |
 | `../../../shared/queue` | Public DTOs including `Ticket`, `TicketResponse`, `GetMyTicketResponse` and `ApiError`. Use `import type`. |
 

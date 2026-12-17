@@ -2,6 +2,8 @@
 
 React and TypeScript run on Vite. Amplify Gen 2 defines authentication and a REST API backed by Lambda in the same repository.
 
+For Amplify Hosting on `main` in Mumbai, follow the [production deployment guide](docs/production-deployment.md).
+
 ## Local development
 
 Use Node.js 24 and npm. From the repository root run
@@ -61,7 +63,7 @@ aws configure get region --profile queueflow
 npx ampx sandbox --profile queueflow --identifier "$USER"
 ```
 
-The expected region is `eu-north-1`. After deployment, Amplify generates `amplify_outputs.json` locally. The API base URL is `custom.apiUrl`. See the [backend module map](docs/backend-module-map.md) for protected routes and the customer handler handoff.
+Keep the existing sandbox profile and region. After deployment, Amplify generates `amplify_outputs.json` locally. The API base URL is `custom.apiUrl`. See the [backend module map](docs/backend-module-map.md) for protected routes and the customer handler handoff.
 
 Stopping the watcher leaves resources running. To remove your own sandbox when finished, run
 

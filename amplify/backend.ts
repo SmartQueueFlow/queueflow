@@ -1,5 +1,5 @@
 import { defineBackend } from "@aws-amplify/backend";
-import { defineApi } from "./api";
+import { apiEnvironment, defineApi } from "./api";
 import { auth } from "./auth/resource";
 import { customer } from "./functions/customer/resource";
 import { getQueues } from "./functions/get-queues/resource";
@@ -23,6 +23,18 @@ const backend = defineBackend({
   customer,
   staff,
 });
+
+const environment = apiEnvironment(process.env.AWS_BRANCH);
+if (environment.stageName === "prod") {
+  // Authenticator signs in directly with Cognito. Remove CDK's example OAuth
+  // callback and code flow without changing the sandbox client or SDK flows.
+  const { cfnUserPoolClient } = backend.auth.resources.cfnResources;
+  cfnUserPoolClient.allowedOAuthFlowsUserPoolClient = false;
+  cfnUserPoolClient.allowedOAuthFlows = undefined;
+  cfnUserPoolClient.allowedOAuthScopes = undefined;
+  cfnUserPoolClient.callbackUrLs = undefined;
+  cfnUserPoolClient.logoutUrLs = undefined;
+}
 
 // Database and storage
 const storageStack = backend.createStack("QueueFlowStorage");
@@ -64,7 +76,15 @@ for (const fn of [backend.customer, backend.staff]) {
 ticketTable.grant(handlers.customer, "dynamodb:PutItem");
 waitingTable.grant(handlers.customer, "dynamodb:PutItem");
 
-const api = defineApi(backend.createStack("QueueFlowApi"), backend.auth.resources.userPool, handlers);
+for (const fn of [backend.getQueues, backend.customer, backend.staff]) {
+  fn.addEnvironment("QUEUE_ALLOWED_ORIGIN", environment.allowedOrigin);
+}
+const api = defineApi(
+  backend.createStack("QueueFlowApi"),
+  backend.auth.resources.userPool,
+  handlers,
+  environment,
+);
 
 // Export configuration for frontend
 backend.addOutput({
