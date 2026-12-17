@@ -1,0 +1,41 @@
+version: 1
+backend:
+  phases:
+    build:
+      commands:
+        - |
+          if [ "$AWS_BRANCH" != main ] || [ -z "$AWS_APP_ID" ] || [ "$(echo "$AWS_BRANCH_ARN" | cut -d: -f4)" != ap-south-1 ]; then
+            echo "Expected Amplify Hosting main in ap-south-1" >&2
+            exit 1
+          fi
+        - nvm install 24
+        # One package.json and lockfile supply both the CDK backend and Vite.
+        - npm ci --include=dev --cache .npm --prefer-offline
+        - npm run check:backend
+        - npm test
+        - npx ampx pipeline-deploy --branch "$AWS_BRANCH" --app-id "$AWS_APP_ID"
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - nvm use 24
+        - |
+          node -e '
+            const outputs = require("./amplify_outputs.json");
+            const api = new URL(outputs.custom.apiUrl);
+            if (outputs.auth.aws_region !== "ap-south-1" ||
+                !outputs.auth.user_pool_id || !outputs.auth.user_pool_client_id ||
+                api.protocol !== "https:" || !api.hostname.endsWith(".execute-api.ap-south-1.amazonaws.com") ||
+                api.pathname !== "/prod/") {
+              throw new Error("Expected production Cognito and API outputs for ap-south-1");
+            }'
+    build:
+      commands:
+        - npm run build
+  artifacts:
+    baseDirectory: dist
+    files:
+      - '**/*'
+  cache:
+    paths:
+      - .npm/**/*

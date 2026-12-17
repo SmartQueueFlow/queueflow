@@ -8,6 +8,7 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
+.npm/
 dist
 dist-ssr
 *.local
@@ -30,6 +31,10 @@ amplifyconfiguration*
 
 # Local configuration
 .aws/
+*.pem
+*.key
+*.p12
+*.pfx
 .env
 .env.*
 !.env.example

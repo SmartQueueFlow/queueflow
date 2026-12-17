@@ -1,6 +1,6 @@
 import type { APIGatewayProxyEvent, APIGatewayProxyResult } from "aws-lambda";
 import { requireStaff, requireUser, type GatewayRequest, type Identity } from "./auth";
-import { allowedOrigin, routes, type Route } from "./routes";
+import { allowHeaders, allowMethods, routes, type Route } from "./routes";
 
 export type Request = GatewayRequest &
   Pick<APIGatewayProxyEvent, "httpMethod" | "resource"> &
@@ -12,11 +12,14 @@ export type Action = (
 ) => APIGatewayProxyResult | Promise<APIGatewayProxyResult>;
 
 export function json(statusCode: number, body: unknown): APIGatewayProxyResult {
+  const origin = process.env.QUEUE_ALLOWED_ORIGIN;
   return {
     statusCode,
     headers: {
       "Content-Type": "application/json",
-      "Access-Control-Allow-Origin": allowedOrigin,
+      ...(origin && !origin.includes("*") && { "Access-Control-Allow-Origin": origin }),
+      "Access-Control-Allow-Methods": allowMethods.join(","),
+      "Access-Control-Allow-Headers": allowHeaders.join(","),
     },
     body: JSON.stringify(body),
   };

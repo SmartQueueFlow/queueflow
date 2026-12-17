@@ -1,7 +1,6 @@
 import {
   AuthorizationType,
   CognitoUserPoolsAuthorizer,
-  Cors,
   LambdaIntegration,
   ResponseType,
   RestApi,
@@ -9,21 +8,30 @@ import {
 import type { IUserPool } from "aws-cdk-lib/aws-cognito";
 import type { IFunction } from "aws-cdk-lib/aws-lambda";
 import type { Construct } from "constructs";
-import { allowedOrigin, routes, type Route } from "./functions/shared/routes";
+import { allowHeaders, allowMethods, routes, type Route } from "./functions/shared/routes";
+
+// Hosting supplies AWS_BRANCH at synthesis. Local sandbox builds have no hosting branch.
+export function apiEnvironment(branch: string | undefined) {
+  return branch === "main"
+    ? { stageName: "prod", allowedOrigin: "https://queueflow.happycloud.work" } as const
+    : { stageName: "dev", allowedOrigin: "http://localhost:5173" } as const;
+}
 
 export function defineApi(
   scope: Construct,
   userPool: IUserPool,
   handlers: Record<Route["target"], IFunction>,
+  { stageName, allowedOrigin }: ReturnType<typeof apiEnvironment>,
 ) {
-  const allowMethods = ["GET", "POST", "PATCH", "OPTIONS"];
   const api = new RestApi(scope, "QueueFlowRestApi", {
-    restApiName: "QueueFlow API",
-    deployOptions: { stageName: "dev" },
+    restApiName: stageName === "prod" ? "QueueFlow API (production)" : "QueueFlow API",
+    deployOptions: { stageName },
+    // The API Gateway logging role is shared across the account and region.
+    cloudWatchRole: stageName === "prod" ? false : undefined,
     defaultCorsPreflightOptions: {
       allowOrigins: [allowedOrigin],
       allowMethods,
-      allowHeaders: Cors.DEFAULT_HEADERS,
+      allowHeaders,
     },
   });
 
@@ -45,7 +53,7 @@ export function defineApi(
       responseHeaders: {
         "Access-Control-Allow-Origin": `'${allowedOrigin}'`,
         "Access-Control-Allow-Methods": `'${allowMethods.join(",")}'`,
-        "Access-Control-Allow-Headers": `'${Cors.DEFAULT_HEADERS.join(",")}'`,
+        "Access-Control-Allow-Headers": `'${allowHeaders.join(",")}'`,
       },
     });
   }

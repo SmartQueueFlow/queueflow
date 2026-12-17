@@ -15,6 +15,7 @@ vi.mock("@aws-sdk/lib-dynamodb", async (importOriginal) => ({
 
 beforeEach(() => {
   send.mockReset();
+  vi.stubEnv("QUEUE_ALLOWED_ORIGIN", "http://localhost:5173");
   vi.stubEnv("QUEUE_TABLE", "test-queues");
 });
 afterEach(() => vi.unstubAllEnvs());
