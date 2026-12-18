@@ -12,7 +12,7 @@ export const routes = [
 ] as const;
 
 export type Route = (typeof routes)[number];
-export const allowMethods = ["GET", "POST", "PATCH", "OPTIONS"];
+export const allowMethods = ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"];
 export const allowHeaders = [
-  "Content-Type", "Authorization", "X-Amz-Date", "X-Api-Key", "X-Amz-Security-Token", "X-Amz-User-Agent",
+  "Content-Type", "Authorization", "X-Amz-Date", "X-Api-Key", "X-Amz-Security-Token", "X-Amz-User-Agent", "X-Guest-Token", "Idempotency-Key",
 ];
