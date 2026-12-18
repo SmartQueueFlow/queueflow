@@ -1,3 +1,5 @@
+> Historical v1 reference. Use the [v2 release guide](v2-release.md) and [current API](v2-api.md) for the active application.
+
 # Queue Flow backend handoff
 
 `GET /queues` lists queues for signed-in users, who can join through

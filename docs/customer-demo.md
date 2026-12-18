@@ -1,3 +1,5 @@
+> Historical v1 reference. Use the [v2 release guide](v2-release.md) and [current API](v2-api.md) for the active application.
+
 # Queue Flow customer demo
 
 **Live checklist — unexecuted.** Tick each box only after observing the expected
