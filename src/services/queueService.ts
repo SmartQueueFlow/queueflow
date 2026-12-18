@@ -9,7 +9,8 @@ import type {
 } from "../../shared/queue";
 
 interface RequestOptions {
-  method?: "GET" | "POST" | "PATCH";
+  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  requestKey?: string;
   body?: unknown;
   signal?: AbortSignal;
 }
@@ -40,7 +41,7 @@ function httpError(status: number, data: unknown) {
 
 export async function apiRequest<T>(
   path: string,
-  { method = "GET", body, signal }: RequestOptions = {},
+  { method = "GET", body, signal, requestKey }: RequestOptions = {},
 ): Promise<{ status: number; data: T | undefined }> {
   signal?.throwIfAborted();
   const session = await fetchAuthSession();
@@ -52,11 +53,15 @@ export async function apiRequest<T>(
 
   // A root-relative URL would discard API Gateway's stage path.
   const url = `${getApiBaseUrl()}/${path.replace(/^\/+/, "")}`;
+  if(new URL(url).protocol!=="https:")throw new ApiRequestError(400,"INVALID_REQUEST","HTTPS is required.");
   const headers = new Headers({ Authorization: token });
+  if (requestKey) headers.set("Idempotency-Key", requestKey);
   if (body !== undefined) headers.set("Content-Type", "application/json");
 
   const response = await fetch(url, {
     method,
+    redirect:"error",
+    cache:"no-store",
     headers,
     body: JSON.stringify(body),
     signal,
