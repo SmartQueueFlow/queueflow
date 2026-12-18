@@ -10,7 +10,7 @@ import {
 import { useState, type ReactNode } from "react";
 import { fetchAuthSession } from "aws-amplify/auth";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import App from "./App";
+import App from "./LegacyApp";
 import type { ListQueuesResponse } from "../shared/queue";
 import { getMyTicket, getQueues } from "./services/queueService";
 
