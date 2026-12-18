@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { vi, expect, test, afterEach } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { getCurrentUser, fetchAuthSession } from "aws-amplify/auth";
 import Shell from "./Shell";
 vi.mock("aws-amplify/auth", () => ({
@@ -51,7 +51,6 @@ function open(path: string, groups?: string[]) {
   );
 }
 test.each([
-  ["/", "Employee sign-in"],
   ["/login", "Username (work email)"],
   ["/s/mobile", "Service mobile"],
 ])("guest direct visit to %s", async (path, expected) => {
@@ -59,6 +58,20 @@ test.each([
   expect(await screen.findByText(expected)).toBeTruthy();
   expect(fetchAuthSession).not.toHaveBeenCalled();
   expect(screen.queryByRole("tab")).toBeNull();
+});
+test("the public home links to employee login and shows only read-only product tabs", async () => {
+  open("/");
+  expect(
+    (await screen.findAllByRole("link", { name: "Employee Login" })).every(
+      (a) => a.getAttribute("href") === "/login",
+    ),
+  ).toBe(true);
+  expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
+    "Administrator",
+    "Staff",
+    "Customer",
+  ]);
+  expect(fetchAuthSession).not.toHaveBeenCalled();
 });
 test.each([
   ["Staff", "/staff/counter"],
@@ -72,6 +85,7 @@ test.each([
   expect(screen.queryByText("Service deposits")).toBeNull();
 });
 test.each([
+  ["Staff", "/admin/overview"],
   ["Staff", "/admin/staff"],
   ["Staff", "/admin/services/abc/qr"],
   ["Staff", "/admin/assignments"],
@@ -84,4 +98,26 @@ test.each([
 test("legacy identities do not fall back to customer permissions", async () => {
   open("/work/counters", []);
   expect(await screen.findByText("Employee access required")).toBeTruthy();
+});
+test.each([
+  ["Admin", "/work/services"],
+  ["Staff", "/staff/counter"],
+])("the home page links %s to their workspace", async (role, path) => {
+  open("/", [role]);
+  const links = await screen.findAllByRole("link", { name: "Dashboard" });
+  expect(links.every((link) => link.getAttribute("href") === path)).toBe(true);
+});
+test("the homepage remains public if session lookup fails, including keyboard-operated previews", async () => {
+  open("/");
+  vi.mocked(getCurrentUser).mockRejectedValue(new Error("offline"));
+  fireEvent(window, new Event("pageshow"));
+  const tab = screen.getByRole("tab", { name: "Administrator" });
+  fireEvent.keyDown(tab, { key: "ArrowRight" });
+  const staff = screen.getByRole("tab", { name: "Staff" });
+  expect(document.activeElement).toBe(staff);
+  expect(staff.getAttribute("aria-selected")).toBe("true");
+  expect(
+    screen.getByRole("tabpanel").querySelector("img")?.getAttribute("src"),
+  ).toBe("/Staff.webp");
+  expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
 });

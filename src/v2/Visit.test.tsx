@@ -89,7 +89,7 @@ test("scan and declined confirmation perform no mutation", async () => {
   vi.spyOn(window, "confirm").mockReturnValue(false);
   render(<Visit id="link" />);
   fireEvent.click(
-    await screen.findByRole("button", { name: "Join Counter 2" }),
+    await screen.findByRole("button", { name: "Join queue at Counter 2" }),
   );
   expect(guestRequest).toHaveBeenCalledTimes(1);
 });
@@ -125,7 +125,7 @@ test("a phone-sized direct visit joins, switches with both waits and displays th
   const view = render(<Visit id="link" />);
   view.container.style.width = "375px";
   fireEvent.click(
-    await screen.findByRole("button", { name: "Join Counter 2" }),
+    await screen.findByRole("button", { name: "Join queue at Counter 2" }),
   );
   await screen.findByText(first.displayNumber);
   fireEvent.click(screen.getByRole("button", { name: "Switch to Counter 3" }));

@@ -98,6 +98,7 @@ export interface CounterSnapshot {
   counter: Counter;
   current: GuestTicket | null;
   noShowAt?: string;
+  waitedSeconds?: number;
 }
 export interface Page<T> {
   items: T[];

@@ -1,12 +1,20 @@
+import { Badge, Modal, Notice } from "../components/Ui";
+import { Records, Stats } from "./Records";
+import { UsersRound, UserCheck, UserPlus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import type { StaffProfile } from "../../shared/v2";
 import { send, useChanges, useList } from "./client";
 export default function Directory() {
-  const { busy, change, notice, refresh, revision } = useChanges();
-  const { items, error } = useList<StaffProfile>("/admin/staff", revision);
+  const [editing, edit] = useState<StaffProfile | "new">();
+  const { busy, change, notice, refresh, revision, clear } = useChanges(() =>
+    edit(undefined),
+  );
+  const { items, error, loading } = useList<StaffProfile>(
+    "/admin/staff",
+    revision,
+  );
   const [recovery, advice] = useState("");
-  const [filter, search] = useState(""),
-    [secret, show] = useState("");
+  const [secret, show] = useState("");
   function form(p?: StaffProfile) {
     const path = "/admin/staff" + (p ? "/" + p.sub : "");
     function save(e: FormEvent<HTMLFormElement>) {
@@ -76,8 +84,7 @@ export default function Directory() {
     }
     const active = p?.status === "ACTIVE";
     return (
-      <form className="panel" key={p?.sub ?? "new"} onSubmit={save}>
-        <h2>{p ? p.employeeCode + " · " + p.status : "Invite employee"}</h2>
+      <form key={p?.sub ?? "new"} onSubmit={save}>
         {p ? (
           <p>
             {p.login} · {p.assignedCounterId ? "Assigned" : "Unassigned"}
@@ -147,7 +154,11 @@ export default function Directory() {
               <button
                 key={label}
                 disabled={busy}
-                className="quiet"
+                className={
+                  ["Remove", "Disable", "Retry disable"].includes(label)
+                    ? "quiet danger"
+                    : "quiet"
+                }
                 type="button"
                 onClick={() =>
                   act(label === "Retry disable" ? "Disable" : label)
@@ -162,24 +173,14 @@ export default function Directory() {
   }
   return (
     <>
-      <h1>Staff</h1>
+      <h1>Staff management</h1>
       <p>
         Use a verified work address. Employees must change the temporary
         password at first sign-in. Release assignments before removal. If an
         invitation fails, retry with the same email, code and delivery option.
       </p>
-      <div className="toolbar">
-        <label>
-          Find staff
-          <input
-            type="search"
-            value={filter}
-            onChange={(e) => search(e.target.value)}
-          />
-        </label>
-        <button onClick={refresh}>Refresh</button>
-      </div>
-      <p role="status">{error || notice}</p>
+      <Notice>{error}</Notice>
+      {!editing && <Notice error={notice !== "Saved."}>{notice}</Notice>}
       {recovery && <p role="alert">{recovery}</p>}
       {secret && (
         <section className="panel">
@@ -189,19 +190,86 @@ export default function Directory() {
           <button onClick={() => show("")}>Dismiss</button>
         </section>
       )}
-      <div className="grid" key={revision}>
-        {form()}
-        {items
-          .filter(
-            (p) =>
-              p.status !== "ARCHIVED" &&
-              [p.displayName, p.workEmail, p.employeeCode]
-                .join(" ")
-                .toLowerCase()
-                .includes(filter.toLowerCase()),
-          )
-          .map(form)}
-      </div>
+      {!error && !loading && (
+        <Stats
+          items={[
+            [
+              UsersRound,
+              "Active staff",
+              items.filter((p) => p.status === "ACTIVE").length,
+            ],
+            [
+              UserCheck,
+              "Assigned",
+              items.filter(
+                (p) => p.assignedCounterId && p.status !== "ARCHIVED",
+              ).length,
+            ],
+            [
+              UserPlus,
+              "Available",
+              items.filter((p) => p.status === "ACTIVE" && !p.assignedCounterId)
+                .length,
+            ],
+          ]}
+        />
+      )}
+      <Records
+        items={items.filter((p) => p.status !== "ARCHIVED")}
+        columns={["Employee", "Work email", "Status", "Counter", "Actions"]}
+        loading={loading}
+        refresh={refresh}
+        busy={busy}
+        create={
+          secret
+            ? undefined
+            : [
+                "Invite employee",
+                () => {
+                  clear();
+                  edit("new");
+                },
+              ]
+        }
+        id={(p) => p.sub}
+        search={(p) => [p.displayName, p.workEmail, p.employeeCode].join(" ")}
+        status={(p) => p.status}
+        options={["ACTIVE", "DISABLED"]}
+        empty={error ? "Refresh to retry." : "Invite your first employee."}
+        row={(p) => [
+          <strong key="employee">
+            {p.displayName}
+            <small>{p.employeeCode}</small>
+          </strong>,
+          p.workEmail,
+          <Badge key="status" status={p.status} />,
+          p.assignedCounterId ? "Assigned" : "Unassigned",
+          <button
+            key="manage"
+            className="quiet"
+            onClick={() => {
+              clear();
+              edit(p);
+            }}
+          >
+            Manage
+          </button>,
+        ]}
+      />
+      {editing && (
+        <Modal
+          busy={busy}
+          close={() => edit(undefined)}
+          label={
+            editing === "new"
+              ? "Invite employee"
+              : editing.employeeCode + " · " + editing.status
+          }
+        >
+          <Notice>{notice}</Notice>
+          {form(editing === "new" ? undefined : editing)}
+        </Modal>
+      )}
     </>
   );
 }

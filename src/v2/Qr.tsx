@@ -1,3 +1,4 @@
+import { Loading } from "../components/Ui";
 import { useEffect, useState } from "react";
 import type { Service } from "../../shared/v2";
 import { apiRequest } from "../services/queueService";
@@ -32,6 +33,7 @@ export default function Qr({ id }: { id: string }) {
   return (
     <section className="panel qr">
       <h1>{asset?.name ?? "Service QR"}</h1>
+      {!asset && !notice && <Loading label="Generating QR code…" />}
       {asset && (
         <>
           <p>Scan to choose a counter and get a ticket</p>
@@ -48,10 +50,12 @@ export default function Qr({ id }: { id: string }) {
             </a>
             <button
               onClick={() =>
-                void navigator.clipboard.writeText(asset.url).then(
-                  () => say("Link copied."),
-                  () => say("Select the link above to copy it."),
-                )
+                !navigator.clipboard
+                  ? say("Select the link above to copy it.")
+                  : void navigator.clipboard.writeText(asset.url).then(
+                      () => say("Link copied."),
+                      () => say("Select the link above to copy it."),
+                    )
               }
             >
               Copy link

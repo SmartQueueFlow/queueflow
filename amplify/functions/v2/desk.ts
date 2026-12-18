@@ -66,6 +66,15 @@ export const desk: Handler = async ({
       counter: c,
       service: s,
       current: slot ? project(slot, c.label) : null,
+      waitedSeconds: slot?.calledAt
+        ? Math.max(
+            0,
+            Math.floor(
+              (Date.parse(slot.calledAt) - Date.parse(slot.enteredCounterAt)) /
+                1000,
+            ),
+          )
+        : undefined,
       noShowAt:
         slot?.status === "CALLED"
           ? new Date(deadline(slot)).toISOString()
