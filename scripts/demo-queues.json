@@ -1,0 +1,5 @@
+{
+  "queues":[{"queueId":"demo-deposits","version":8,"status":"PAUSED","lastNumber":17,"name":"Deposits"},{"queueId":"demo-withdrawals","version":1,"status":"PAUSED","lastNumber":0,"name":"Withdrawals"}],
+  "tickets":[{"queueId":"demo-deposits","recordKey":"TICKET#example","status":"COMPLETED","number":17}],
+  "waiting":[]
+}
