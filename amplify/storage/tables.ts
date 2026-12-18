@@ -5,6 +5,7 @@ export function defineTicketTables(scope: Construct) {
   const partitionKey = { name: "queueId", type: AttributeType.STRING };
 
   const ticketTable = new Table(scope, "TicketsTable", {
+    timeToLiveAttribute: "v2ExpiresAt",
     partitionKey,
     sortKey: { name: "recordKey", type: AttributeType.STRING },
     billingMode: BillingMode.PAY_PER_REQUEST,

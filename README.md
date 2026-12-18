@@ -2,7 +2,7 @@
 
 React and TypeScript run on Vite. Amplify Gen 2 defines authentication and a REST API backed by Lambda in the same repository.
 
-For Amplify Hosting on `main` in Mumbai, follow the [production deployment guide](docs/production-deployment.md).
+Start with the [v2 implementation and release guide](docs/v2-release.md), [HTTP and storage contracts](docs/v2-api.md) and [employee access instructions](docs/v2-access.md). Drain and back up v1 before any cutover. The earlier MVP documents describe historical behavior.
 
 ## Local development
 
@@ -36,22 +36,9 @@ npm run build
 npm run check:backend
 ```
 
-## Assign an approved Staff test user
+## Employee access and public entry
 
-The existing Amplify auth resource defines the `Staff` group. Sign-up grants no
-group membership. The offline tests use simulated claims and need no AWS changes.
-
-After a reviewed deployment, an authorized administrator can grant test access
-in the intended test environment.
-
-1. Confirm the AWS account, region and existing Queue Flow user pool. In the
-   Amazon Cognito console, open that pool and select **Groups**.
-2. Open **Staff** and choose **Add users to group**. Verify the approved test
-   account's username and email, select only that account and confirm. If the
-   group is missing, check the deployment before continuing.
-3. Have the user sign out and back in to obtain fresh tokens. Verify membership
-   in the console and keep a separate ordinary account for access checks.
-4. When testing ends, remove the temporary membership and sign out.
+Only developers create Admin identities in the Cognito console. Admins invite Staff and assign counters. Employees sign in at `/login`. A public QR opens `/s/{publicServiceId}` with no login. For migration, use the dry run in the release guide. Never publish the generated outputs or staff manifests.
 
 ## Optional AWS sandbox
 
@@ -63,7 +50,7 @@ aws configure get region --profile queueflow
 npx ampx sandbox --profile queueflow --identifier "$USER"
 ```
 
-Keep the existing sandbox profile and region. After deployment, Amplify generates `amplify_outputs.json` locally. The API base URL is `custom.apiUrl`. See the [backend module map](docs/backend-module-map.md) for protected routes and the customer handler handoff.
+Keep the existing sandbox profile and region. After deployment, Amplify generates `amplify_outputs.json` locally. The API base URL is `custom.apiUrl`. The QR origin is `custom.publicOrigin`. See the [v2 API](docs/v2-api.md) for the active routes.
 
 Stopping the watcher leaves resources running. To remove your own sandbox when finished, run
 

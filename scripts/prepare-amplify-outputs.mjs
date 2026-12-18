@@ -46,6 +46,7 @@ if (!auth?.user_pool_id || !auth.user_pool_client_id || !custom?.apiUrl) {
 }
 
 if (hosting) {
+  if (custom.publicOrigin !== "https://queueflow.happycloud.work") fail("Expected the production QR origin.");
   if (auth.aws_region !== "ap-south-1" ||
       !/^https:\/\/[a-z0-9-]+\.execute-api\.ap-south-1\.amazonaws\.com\/prod\/?$/.test(custom.apiUrl)) {
     fail("Expected production Cognito and API outputs for ap-south-1.");

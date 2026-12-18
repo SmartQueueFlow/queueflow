@@ -13,7 +13,7 @@ import type {
   ListQueuesResponse,
   Ticket,
 } from "../shared/queue";
-import App from "./App";
+import App from "./LegacyApp";
 
 vi.mock("@aws-amplify/ui-react", async (original) => ({
   ...(await original<typeof import("@aws-amplify/ui-react")>()),

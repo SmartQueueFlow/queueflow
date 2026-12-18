@@ -2,7 +2,7 @@ import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb";
 import { ticketKey, type TicketRecord } from "../../storage/keys";
 
-export const client = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+export const client = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
 
 export function isContention(error: unknown) {
   if (!(error instanceof Error)) return false;

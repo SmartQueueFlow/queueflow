@@ -1,0 +1,40 @@
+const services = "/work/services",
+  service = services + "/{id}",
+  counters = service + "/counters",
+  counter = counters + "/{counterId}";
+const assignment = "/admin/counters/{counterId}/assignment",
+  staff = "/admin/staff",
+  person = staff + "/{sub}";
+const publicService = "/public/services/{publicId}",
+  tickets = publicService + "/tickets";
+const desk = "/staff/counters/{counterId}";
+export const endpoints = [
+  ["GET", services, "listServices", "employee", "work"],
+  ["POST", services, "newService", "employee", "work"],
+  ["GET", service, "service", "employee", "work"],
+  ["PATCH", service, "editService", "employee", "work"],
+  ["DELETE", service, "archiveService", "employee", "work"],
+  ["GET", counters, "listCounters", "employee", "work"],
+  ["POST", counters, "newCounter", "employee", "work"],
+  ["GET", counter, "counter", "employee", "work"],
+  ["PATCH", counter, "editCounter", "employee", "work"],
+  ["DELETE", counter, "archiveCounter", "employee", "work"],
+  ["GET", "/admin/assignments", "assignments", "Admin", "work"],
+  ["PUT", assignment, "assign", "Admin", "work"],
+  ["DELETE", assignment, "release", "Admin", "work"],
+  ["GET", staff, "listStaff", "Admin", "directory"],
+  ["POST", staff, "createStaff", "Admin", "directory"],
+  ["GET", person, "person", "Admin", "directory"],
+  ["PATCH", person, "editStaff", "Admin", "directory"],
+  ["DELETE", person, "removeStaff", "Admin", "directory"],
+  ["POST", person + "/reset-password", "reset", "Admin", "directory"],
+  ["GET", publicService, "overview", "public", "guest"],
+  ["POST", tickets, "join", "guest", "guest"],
+  ["GET", tickets + "/me", "mine", "guest", "guest"],
+  ["POST", tickets + "/{ticketId}/switch", "switch", "guest", "guest"],
+  ["POST", tickets + "/{ticketId}/cancel", "cancel", "guest", "guest"],
+  ["GET", "/staff/me/counter", "snapshot", "Staff", "desk"],
+  ["POST", desk + "/next", "next", "Staff", "desk"],
+  ["POST", desk + "/tickets/{ticketId}/{action}", "serve", "Staff", "desk"],
+] as const;
+export type Endpoint = (typeof endpoints)[number];

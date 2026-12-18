@@ -1,3 +1,5 @@
+> Historical v1 reference. Use the [v2 release guide](v2-release.md) and [current API](v2-api.md) for the active application.
+
 # Queue Flow DynamoDB storage
 
 Use the [key helpers](../amplify/storage/keys.ts) with the DynamoDB document

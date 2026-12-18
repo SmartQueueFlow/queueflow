@@ -17,7 +17,7 @@ async function findTicket(queueId: string, sub: string) {
   if (latest) return readOwnedTicket(queueId, sub, latest.ticketId);
 }
 
-async function countAhead(queueId: string, ticketNumber: number) {
+export async function countAhead(queueId: string, ticketNumber: number) {
   // The FIFO table contains only waiting tickets. Numbers can have gaps.
   let ahead = 0;
   let cursor: QueryCommandInput["ExclusiveStartKey"];
