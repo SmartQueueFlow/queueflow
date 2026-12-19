@@ -1,14 +1,27 @@
+import { Badge, Modal, Notice } from "../components/Ui";
+import { Records, Stats } from "./Records";
+import {
+  ClipboardList,
+  Store,
+  Ticket,
+  UsersRound,
+  UserCheck,
+  CircleCheck,
+  QrCode,
+} from "lucide-react";
 import { useState, type FormEvent } from "react";
 import type { Service, Counter, Role, StaffProfile } from "../../shared/v2";
 import { useChanges, useList, send } from "./client";
 export default function Manage({ path, role }: { path: string; role: Role }) {
   const assignments = path === "/admin/assignments",
     services = path === "/work/services";
-  const { revision, busy, notice, change, refresh } = useChanges();
-  const [filter, search] = useState(""),
-    [chosen, select] = useState(
-      new URLSearchParams(location.search).get("service"),
-    );
+  const [editing, edit] = useState<Service | Counter | "new">();
+  const { revision, busy, notice, change, refresh, clear } = useChanges(() =>
+    edit(undefined),
+  );
+  const [chosen, select] = useState(
+    new URLSearchParams(location.search).get("service"),
+  );
   const list = useList<Service>("/work/services", revision);
   const active = list.items.filter((s) => s.status !== "ARCHIVED");
   const sid =
@@ -62,14 +75,7 @@ export default function Manage({ path, role }: { path: string; role: Role }) {
       );
     }
     return (
-      <form className="panel" key={key ?? "new"} onSubmit={submit}>
-        <h2>
-          {row
-            ? (service?.name ?? counter?.label)
-            : services
-              ? "New service"
-              : "New counter"}
-        </h2>
+      <form key={key ?? "new"} onSubmit={submit}>
         {counter && (
           <p>
             {counter.waitingCount} waiting ·{" "}
@@ -126,7 +132,7 @@ export default function Manage({ path, role }: { path: string; role: Role }) {
           {row && (
             <button
               type="button"
-              className="quiet"
+              className="quiet danger"
               disabled={busy}
               onClick={() => {
                 if (
@@ -145,16 +151,6 @@ export default function Manage({ path, role }: { path: string; role: Role }) {
             </button>
           )}
         </div>
-        {service && (
-          <div className="actions">
-            <a href={"/work/counters?service=" + key}>
-              Counters ({service.children})
-            </a>
-            {role === "Admin" && (
-              <a href={"/admin/services/" + key + "/qr"}>Service QR</a>
-            )}
-          </div>
-        )}
       </form>
     );
   }
@@ -164,7 +160,7 @@ export default function Manage({ path, role }: { path: string; role: Role }) {
     return (
       <form
         key={c.counterId}
-        className="panel"
+
         onSubmit={(e) => {
           e.preventDefault();
           const sub = new FormData(e.currentTarget).get("staff");
@@ -189,7 +185,6 @@ export default function Manage({ path, role }: { path: string; role: Role }) {
           );
         }}
       >
-        <h2>{c.label}</h2>
         <p>
           {c.status} · {c.waitingCount} waiting ·{" "}
           {c.currentTicketId ? "Busy" : "Idle"}
@@ -250,7 +245,139 @@ export default function Manage({ path, role }: { path: string; role: Role }) {
           ? "One counter per employee. Pause and finish the current ticket before handover. Replace staff to preserve a waiting line. Emergency handover keeps the current ticket."
           : "Open a staffed counter and its service to admit guests. Pause to drain tickets. Archive only after clearing tickets, assignments and child counters."}
       </p>
-      <div className="toolbar">
+      <Notice>{error}</Notice>
+      {!editing && <Notice error={notice !== "Saved."}>{notice}</Notice>}
+      {!error &&
+        !list.loading &&
+        !counters.loading &&
+        (services ? (
+          <Stats
+            items={[
+              [ClipboardList, "Services", active.length],
+              [Store, "Counters", active.reduce((n, s) => n + s.children, 0)],
+              [
+                Ticket,
+                "Live tickets",
+                active.reduce((n, s) => n + s.liveTickets, 0),
+              ],
+            ]}
+          />
+        ) : (
+          <Stats
+            items={[
+              [Store, "Counters", rows.length],
+              [
+                CircleCheck,
+                "Open",
+                rows.filter((c) => c.status === "OPEN").length,
+              ],
+              [
+                UserCheck,
+                "Staffed",
+                rows.filter(
+                  (c) => "counterId" in c && c.assignedStaffSub && !c.suspended,
+                ).length,
+              ],
+              [
+                UsersRound,
+                "Waiting",
+                counters.items.reduce((n, c) => n + c.waitingCount, 0),
+              ],
+            ]}
+          />
+        ))}
+      <Records<Service | Counter>
+        key={services ? "services" : sid}
+        items={rows}
+        loading={list.loading || counters.loading || staff.loading}
+        refresh={refresh}
+        busy={busy}
+        empty={
+          error
+            ? "Refresh to retry."
+            : !services && !sid
+              ? "Create a service first."
+              : services
+                ? "Create your first service."
+                : "No counters for this service."
+        }
+        create={
+          !assignments && (services || sid)
+            ? [
+                services ? "New service" : "New counter",
+                () => {
+                  clear();
+                  edit("new");
+                },
+              ]
+            : undefined
+        }
+        search={(r) =>
+          "name" in r
+            ? r.name + " " + r.description
+            : r.label +
+              " " +
+              (staff.items.find((p) => p.sub === r.assignedStaffSub)
+                ?.displayName ?? "")
+        }
+        status={(r) => r.status}
+        options={["OPEN", "PAUSED", "CLOSED"]}
+        columns={
+          services
+            ? ["Service", "Admissions", "Live tickets", "Actions"]
+            : ["Counter", "Admissions", "Waiting", "Staff", "Actions"]
+        }
+        id={(r) => ("name" in r ? r.serviceId : r.counterId)}
+        row={(r) => {
+          const button = (
+            <button
+              className="quiet"
+              disabled={busy || !!error}
+              onClick={() => {
+                clear();
+                edit(r);
+              }}
+            >
+              {assignments ? "Manage" : "Edit"}
+            </button>
+          );
+          if ("name" in r)
+            return [
+              <strong key="name">
+                {r.name}
+                <small>{r.defaultServiceSeconds / 60} min default</small>
+              </strong>,
+              <Badge key="status" status={r.status} />,
+              r.liveTickets,
+              <div key="actions" className="actions">
+                <a href={"/work/counters?service=" + r.serviceId}>
+                  Counters ({r.children})
+                </a>
+                {role === "Admin" && (
+                  <a href={"/admin/services/" + r.serviceId + "/qr"}>
+                    <QrCode size={16} /> Service QR
+                  </a>
+                )}
+                {button}
+              </div>,
+            ];
+          const person = staff.items.find((p) => p.sub === r.assignedStaffSub);
+          return [
+            <strong key="name">
+              {r.label}
+              <small>{r.currentTicketId ? "Busy" : "Idle"}</small>
+            </strong>,
+            <Badge key="status" status={r.status} />,
+            r.waitingCount,
+            <span key="staff">
+              {person?.displayName ??
+                (r.assignedStaffSub ? "Assigned" : "Unassigned")}
+              {r.suspended && <small>Staff disabled</small>}
+            </span>,
+            button,
+          ];
+        }}
+      >
         {!services && (
           <label>
             Service
@@ -263,35 +390,29 @@ export default function Manage({ path, role }: { path: string; role: Role }) {
             </select>
           </label>
         )}
-        <label>
-          Search
-          <input
-            type="search"
-            value={filter}
-            onChange={(e) => search(e.target.value)}
-          />
-        </label>
-        <button className="quiet" disabled={busy} onClick={refresh}>
-          Refresh
-        </button>
-      </div>
-      <p role="status">
-        {error ||
-          notice ||
-          (!services && !sid ? "Choose or create a service first." : "")}
-      </p>
-      <div className="grid" key={revision + ":" + sid}>
-        {!assignments && (services || sid) && editor()}
-        {rows
-          .filter((r) =>
-            ("name" in r ? r.name : r.label)
-              .toLowerCase()
-              .includes(filter.toLowerCase()),
-          )
-          .map((r) =>
-            assignments && "counterId" in r ? handover(r) : editor(r),
-          )}
-      </div>
+      </Records>
+      {editing && (
+        <Modal
+          busy={busy}
+          close={() => edit(undefined)}
+          label={
+            editing === "new"
+              ? services
+                ? "New service"
+                : "New counter"
+              : "name" in editing
+                ? editing.name
+                : editing.label
+          }
+        >
+          <Notice>{notice}</Notice>
+          {editing === "new"
+            ? editor()
+            : assignments && "counterId" in editing
+              ? handover(editing)
+              : editor(editing)}
+        </Modal>
+      )}
     </>
   );
 }

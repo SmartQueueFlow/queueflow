@@ -252,6 +252,18 @@ test("only assigned active Staff can claim and serve the FIFO head", async () =>
   read("STAFF#a").status = "DISABLED";
   expect((await next()).status).toBe(403);
 });
+test("assigned staff see time in this line until first call, including after recall", async () => {
+  const { ticketId } = await join("a");
+  await next();
+  const slot = read("VISIT#" + ticketId);
+  slot.enteredCounterAt = new Date(
+    Date.parse(slot.calledAt) - 125000,
+  ).toISOString();
+  await serve(ticketId, "recall", 2);
+  const { snapshot } = await call("snapshot", {}, {}, "a", undefined, "Staff");
+  expect(snapshot.waitedSeconds).toBe(125);
+  expect(snapshot.current).not.toHaveProperty("enteredCounterAt");
+});
 test("no-show after grace releases slot and reservation", async () => {
   const { ticketId } = await join("a");
   await next();

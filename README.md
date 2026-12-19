@@ -17,6 +17,24 @@ Open http://localhost:5173. The app imports a local `amplify_outputs.json` for A
 
 Keep UI code in `src/components` and `src/pages`, reusable hooks in `src/hooks`, and API clients in `src/services`. Backend resources live under `amplify/`.
 
+## Amplify frontend builds
+
+The `queueflow-production` frontend uses Gen 3 [amplify.jsonc](amplify.jsonc).
+Its build reads an existing Gen 2 backend. It does not run the full-stack
+[amplify.yml](amplify.yml) pipeline or deploy backend changes.
+
+| Gen 3 environment | Variables available during the build | Backend |
+| --- | --- | --- |
+| Preview | `QUEUEFLOW_PREVIEW_STACK` only | The shared development sandbox's root CloudFormation stack in Mumbai |
+| Production | `AMPLIFY_APP_ID` and `AMPLIFY_BRANCH=main` | The existing Gen 2 app in Mumbai |
+
+Set these in the corresponding Amplify environment. Keep the generated outputs
+out of Git. The preview expects a `/dev/` API. For browser testing the sandbox
+must allow the preview origin and use it for QR links. A localhost-only sandbox
+can build the preview but cannot serve API requests from the preview site.
+Before a production release verify that the deployed backend exposes the
+`/prod/` API and `custom.publicOrigin` for `https://queueflow.happycloud.work`.
+
 ## Checks
 
 Use Node.js 24 in the repository root. Install dependencies once with registry access or a populated npm cache.

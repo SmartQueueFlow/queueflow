@@ -1,3 +1,23 @@
+import {
+  ArrowLeftRight,
+  BellRing,
+  CheckCircle2,
+  Clock3,
+  CircleX,
+  Handshake,
+  Store,
+  Ticket,
+  UserRoundX,
+  UsersRound,
+} from "lucide-react";
+import {
+  Brand,
+  Badge,
+  Loading,
+  Notice,
+  Refresh,
+  Empty,
+} from "../components/Ui";
 import { useRef } from "react";
 import {
   live,
@@ -17,6 +37,90 @@ function eta(e?: WaitEstimate) {
     Math.ceil(e.waitSeconds / 60) +
     " min" +
     (e.uncertain ? " · uncertain" : "")
+  );
+}
+const icons = {
+  WAITING: Clock3,
+  CALLED: BellRing,
+  IN_SERVICE: Handshake,
+  COMPLETED: CheckCircle2,
+  CANCELLED: CircleX,
+  NO_SHOW: UserRoundX,
+};
+function DigitalTicket({
+  ticket: t,
+  service,
+  locked,
+  cancel,
+  canSwitch,
+}: {
+  ticket: GuestTicket;
+  service: PublicService;
+  locked: boolean;
+  cancel: () => void;
+  canSwitch: boolean;
+}) {
+  const Icon = icons[t.status];
+  const updated = t.estimate?.estimatedAt || t.updatedAt;
+  return (
+    <article className="panel pass" data-state={t.status}>
+      <div className="ticketTop">
+        <strong>
+          <Ticket size={20} />
+          {live(t.status) ? "Your ticket" : "Last ticket"} · {t.label}
+        </strong>
+        <h2>{t.displayNumber}</h2>
+        <span>
+          {service.company} · {service.name}
+        </span>
+      </div>
+      <div className="passBody">
+        <div className="ticketStatus">
+          <Icon size={20} />
+          <strong>{t.status.replace("_", " ")}</strong>
+        </div>
+        {t.status === "WAITING" && (
+          <>
+            <div className="estimate">
+              <div>
+                People ahead<b>{t.estimate?.peopleAhead ?? "—"}</b>
+              </div>
+              <div>
+                Estimated wait<b>{eta(t.estimate)}</b>
+              </div>
+            </div>
+            <small>{t.estimate?.basis}</small>
+            <div className="actions">
+              {canSwitch && (
+                <button
+                  disabled={locked}
+                  onClick={() => document.getElementById("counters")?.focus()}
+                >
+                  <ArrowLeftRight size={17} />
+                  Switch counter
+                </button>
+              )}
+              <button
+                disabled={locked}
+                className="quiet cancel"
+                onClick={cancel}
+              >
+                Cancel ticket
+              </button>
+            </div>
+          </>
+        )}
+        {t.status === "CALLED" && <h3>Go to {t.label} now</h3>}
+        {t.status === "IN_SERVICE" && <p>You’re being served at {t.label}.</p>}
+        {live(t.status) && t.status !== "WAITING" && (
+          <p>Switching and cancellation are available only while waiting.</p>
+        )}
+        {!live(t.status) && <p>Your visit has ended. You can join again.</p>}
+        {updated && (
+          <small>Last updated {new Date(updated).toLocaleTimeString()}</small>
+        )}
+      </div>
+    </article>
   );
 }
 export default function Visit({ id }: { id: string }) {
@@ -80,82 +184,71 @@ export default function Visit({ id }: { id: string }) {
   }
   return (
     <>
-      <div className="toolbar">
+      <header>
+        <Brand />
         <strong>{service?.company}</strong>
-        <button className="quiet" disabled={busy} onClick={refresh}>
-          Refresh
-        </button>
-      </div>
-      {notice && <p role="alert">{notice}</p>}
+        <Refresh busy={busy} refresh={refresh} />
+      </header>
+      <Notice>{notice}</Notice>
       {!service ? (
-        <p role="status">
-          {notice
-            ? "Check your link and browser storage, then refresh."
-            : "Loading service…"}
-        </p>
+        notice ? (
+          <p>Check your link and browser storage, then refresh.</p>
+        ) : (
+          <Loading label="Loading service…" />
+        )
       ) : (
         <>
-          <h1>{service.name}</h1>
-          <p>{service.description}</p>
+          <div className="visitTitle">
+            <h1>{service.name}</h1>
+            <p>{service.description}</p>
+          </div>
           <div role="status" aria-atomic="true">
             {t && (
-              <article className="panel ticket">
-                <strong>
-                  {active ? "Your ticket" : "Last ticket"} · {t.label}
-                </strong>
-                <h2>{t.displayNumber}</h2>
-                <strong>{t.status.replace("_", " ")}</strong>
-                {waiting && (
-                  <>
-                    <p>
-                      {t.estimate?.peopleAhead} people ahead · {eta(t.estimate)}
-                      <br />
-                      {t.estimate?.basis}
-                    </p>
-                    <button
-                      disabled={busy || stale}
-                      className="quiet"
-                      onClick={() => submit()}
-                    >
-                      Cancel ticket
-                    </button>
-                  </>
+              <DigitalTicket
+                ticket={t}
+                service={service}
+                locked={busy || stale}
+                cancel={() => submit()}
+                canSwitch={service.counters.some(
+                  (c) => !c.unavailable && c.counterId !== t.counterId,
                 )}
-                {t.status === "CALLED" && <strong>Go to {t.label} now</strong>}
-                {active && !waiting && (
-                  <p>
-                    Switching and cancellation are available only while waiting.
-                  </p>
-                )}
-                {!active && <p>Your visit has ended. You can join again.</p>}
-                <small>
-                  Last updated{" "}
-                  {new Date(
-                    t.estimate?.estimatedAt ?? t.updatedAt,
-                  ).toLocaleTimeString()}
-                </small>
-              </article>
+              />
             )}
           </div>
-          <h2>
-            {active ? "Other counters and your line" : "Choose a counter"}
+          <h2 tabIndex={-1} id="counters">
+            {active ? "Your line and other counters" : "Choose a counter"}
           </h2>
           <p>
             One active ticket per service in this browser. Clearing browser data
             loses recovery. You can join another service independently.
           </p>
-          {!service.counters.length && <p>No counters available.</p>}
-          <div className="grid">
+          {!service.counters.length && <Empty>No counters available.</Empty>}
+          <div className="counterGrid">
             {service.counters.map((c) => {
               const current = active && t.counterId === c.counterId;
               return (
                 <article className="panel" key={c.counterId}>
-                  <h2>{c.label}</h2>
-                  <strong>{c.unavailable ?? "Open"}</strong>
+                  <div className="row">
+                    <h3>
+                      <Store size={20} />
+                      {c.label}
+                    </h3>
+                    <Badge status={c.unavailable ?? "OPEN"} />
+                  </div>
                   <p>
-                    {c.waitingCount} waiting · {eta(c.estimate)}
+                    <UsersRound size={19} />
+                    {c.waitingCount} waiting
+                  </p>
+                  <p>
+                    <Clock3 size={19} />
+                    {eta(c.estimate)}
                   </p>
                   <button
+                    aria-label={
+                      current
+                        ? "Your counter"
+                        : (active ? "Switch to " : "Join queue at ") + c.label
+                    }
                     disabled={
                       !!(
                         busy ||
@@ -171,7 +264,7 @@ export default function Visit({ id }: { id: string }) {
                       ? "Your counter"
                       : active
                         ? "Switch to " + c.label
-                        : "Join " + c.label}
+                        : "Join queue"}
                   </button>
                 </article>
               );

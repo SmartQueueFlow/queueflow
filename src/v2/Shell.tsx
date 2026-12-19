@@ -5,6 +5,11 @@ const Authenticator = lazy(() =>
 );
 import { employeeRole, type Role } from "../../shared/v2";
 
+import Marketing from "../pages/Marketing";
+import { Brand, Loading, Notice } from "../components/Ui";
+import Workspace from "./Workspace";
+import { ArrowLeft, LogOut } from "lucide-react";
+
 type Session = Role | "denied" | "guest" | "error";
 const home = (role: Role) =>
   role === "Admin" ? "/work/services" : "/staff/counter";
@@ -24,6 +29,26 @@ export default function Shell({
   const [session, set] = useState<Session>();
   const path = location.pathname.replace(/\/+$/, "") || "/";
   const match = /^\/s\/([\w-]{1,100})$/.exec(path);
+  useEffect(() => {
+    const titles: Record<string, string> = {
+      "/login": "Employee login",
+      "/work/services": "Services",
+      "/work/counters": "Counters",
+      "/admin/staff": "Staff management",
+      "/admin/assignments": "Assignments",
+      "/staff/counter": "My counter",
+      "/admin/overview": "Overview",
+    };
+    document.title =
+      path === "/"
+        ? "Queue Flow | Virtual Queue Management"
+        : (titles[path] ??
+            (path.startsWith("/s/")
+              ? "Service ticket"
+              : path.endsWith("/qr")
+                ? "Service QR"
+                : "Workspace")) + " | Queue Flow";
+  }, [path]);
   useEffect(() => {
     let active = true,
       generation = 0;
@@ -66,11 +91,11 @@ export default function Shell({
         void signOut().then(() => location.replace(match ? path : "/"))
       }
     >
-      Sign out
+      <LogOut size={17} /> Sign out
     </button>
   );
   function page() {
-    if (!session) return <p role="status">Loading…</p>;
+    if (!session) return <Loading />;
     if (session === "error")
       return (
         <p role="alert">
@@ -82,19 +107,6 @@ export default function Shell({
         <section>
           <h1>Employee access required</h1>
           {logout}
-        </section>
-      );
-    if (path === "/")
-      return (
-        <section className="welcome">
-          <h1>Join a queue</h1>
-          <p>
-            Scan the company’s service QR code to choose a counter and get a
-            ticket.
-          </p>
-          <a href={role ? home(role) : "/login"}>
-            {role ? "Return to workspace" : "Employee sign-in"}
-          </a>
         </section>
       );
     if (match)
@@ -111,51 +123,70 @@ export default function Shell({
       return role ? (
         <Redirect to={home(role)} />
       ) : (
-        <Authenticator
-          hideSignUp
-          loginMechanisms={["email"]}
-          formFields={{
-            signIn: { username: { label: "Username (work email)" } },
-          }}
-        >
-          {() => <Redirect to="/login?ready" />}
-        </Authenticator>
+        <div className="login">
+          <div className="welcome">
+            <Brand white />
+            <div>
+              <div className="welcomeTitle">Welcome to Queue Flow</div>
+              <p>
+                Manage your counters and keep customers moving through their
+                day.
+              </p>
+            </div>
+            <img
+              src="/service-center.webp"
+              alt="A customer speaking with a service adviser"
+            />
+          </div>
+          <div className="signIn">
+            <Brand />
+            <h1>Employee login</h1>
+            <p>Use your work email to access your workspace.</p>
+            <Authenticator
+              hideSignUp
+              loginMechanisms={["email"]}
+              formFields={{
+                signIn: { username: { label: "Username (work email)" } },
+              }}
+            >
+              {() => <Redirect to="/login?ready" />}
+            </Authenticator>
+            <a href="/">
+              <ArrowLeft size={17} /> Return to website
+            </a>
+          </div>
+        </div>
       );
     if (!role) return <Redirect to="/login" />;
     const links =
       role === "Admin"
-        ? ["/admin/staff", "/admin/assignments"]
+        ? ["/admin/overview", "/admin/staff", "/admin/assignments"]
         : ["/staff/counter"];
     const allowed = ["/work/services", "/work/counters", ...links];
     return (
-      <>
-        <nav aria-label="Workspace">
-          {allowed.map((link) => (
-            <a
-              key={link}
-              aria-current={path === link ? "page" : undefined}
-              href={link}
-            >
-              {link === "/staff/counter" ? "My counter" : link.split("/")[2]}
-            </a>
-          ))}
-          {logout}
-        </nav>
+      <Workspace role={role} path={path} logout={logout}>
         {allowed.includes(path) ||
         (role === "Admin" && /^\/admin\/services\/[\w-]+\/qr$/.test(path)) ? (
           workspace(role, path)
         ) : (
-          <p role="alert">Page unavailable for this account.</p>
+          <Notice>Page unavailable for this account.</Notice>
         )}
-      </>
+      </Workspace>
     );
   }
+  if (path === "/")
+    return <Marketing dashboard={role ? home(role) : undefined} />;
+  if (role && !match && path !== "/login")
+    return <div className="flow">{page()}</div>;
+  if (path === "/login" && session === "guest")
+    return <main className="flow">{page()}</main>;
   return (
-    <main className="flow">
-      <header>
-        <a href="/">Queue Flow</a>
-        {role && <span>{role}</span>}
-      </header>
+    <main className="flow guest">
+      {!match || role || session !== "guest" ? (
+        <header>
+          <Brand />
+        </header>
+      ) : null}
       {page()}
     </main>
   );

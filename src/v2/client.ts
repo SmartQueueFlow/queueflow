@@ -60,14 +60,17 @@ export function useList<T>(path: string, refresh: number) {
     return () => controller.abort();
   }, [path, refresh]);
   return result?.path === path && result.refresh === refresh
-    ? result
-    : { items: [] as T[], error: "" };
+    ? { ...result, loading: false }
+    : { items: [] as T[], error: "", loading: !!path };
 }
-export function useChanges() {
+export function useChanges(onReload?: () => void) {
   const [revision, reload] = useState(0),
     [busy, lock] = useState(false),
     [notice, report] = useState("");
-  const refresh = () => reload((n) => n + 1);
+  const refresh = () => {
+    onReload?.();
+    reload((n) => n + 1);
+  };
   async function change(task: () => Promise<unknown>) {
     if (busy) return;
     lock(true);
@@ -83,5 +86,5 @@ export function useChanges() {
       lock(false);
     }
   }
-  return { revision, busy, notice, change, refresh };
+  return { revision, busy, notice, change, refresh, clear: () => report("") };
 }
