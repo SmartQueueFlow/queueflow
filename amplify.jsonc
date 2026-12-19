@@ -1,0 +1,8 @@
+{
+  "name": "queueflow-production",
+  "deploy": {
+    "install": "npm ci --include=dev",
+    "build": "QUEUEFLOW_GEN3=1 npm run build",
+    "output_directory": "dist"
+  }
+}
