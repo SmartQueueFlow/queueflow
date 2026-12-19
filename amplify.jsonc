@@ -1,5 +1,6 @@
 {
   "name": "queueflow-production",
+  "spa_fallback": "/index.html",
   "deploy": {
     "install": "npm ci --include=dev",
     "build": "QUEUEFLOW_GEN3=1 npm run build",
