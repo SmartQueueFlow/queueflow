@@ -1,3 +1,5 @@
+> Historical v1 reference. Use the [v2 release guide](v2-release.md) and [current API](v2-api.md) for the active application.
+
 # Queue Flow staff release for shareddev
 
 Run the offline checks on the reviewed integration revision. The AWS steps below

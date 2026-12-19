@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --config vite.config.ts",
-    "build": "tsc -b && vite build",
+    "build": "node scripts/prepare-amplify-outputs.mjs && tsc -b && vite build",
     "test": "vitest run",
     "lint": "oxlint",
     "preview": "vite preview",
@@ -13,10 +13,16 @@
   },
   "dependencies": {
     "@aws-amplify/ui-react": "^6.15.8",
+    "@aws-sdk/client-cognito-identity-provider": "^3.1193.0",
     "@aws-sdk/client-dynamodb": "^3.1191.0",
     "@aws-sdk/client-s3": "^3.1191.0",
     "@aws-sdk/lib-dynamodb": "^3.1191.0",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource/poppins": "^5.3.1",
+    "@types/qrcode": "^1.5.6",
     "aws-amplify": "^6.22.3",
+    "lucide-react": "^1.94.0",
+    "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

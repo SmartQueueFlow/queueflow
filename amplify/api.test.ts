@@ -4,6 +4,7 @@ import { UserPool } from "aws-cdk-lib/aws-cognito";
 import { Function } from "aws-cdk-lib/aws-lambda";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { apiEnvironment, defineApi } from "./api";
+import {endpoints} from "./functions/v2/routes";
 import { json } from "./functions/shared/http";
 import { handler as queue } from "./functions/get-queues/handler";
 import { handler as customer } from "./functions/customer/handler";
@@ -35,13 +36,14 @@ const contract = [
 test.each([
   [undefined, "dev", origin],
   ["main", "prod", production],
-] as const)("the %s REST API protects every operation and scopes preflight and errors", (branch, stage, expectedOrigin) => {
+] as const)("the %s REST API protects employee operations and scopes preflight and errors", (branch, stage, expectedOrigin) => {
   const stack = new Stack();
   const pool = UserPool.fromUserPoolId(stack, "Pool", "ap-south-1_example");
   const api = defineApi(stack, pool, {
-    queue: Function.fromFunctionName(stack, "Queue", "test-queue"),
-    customer: Function.fromFunctionName(stack, "Customer", "test-customer"),
-    staff: Function.fromFunctionName(stack, "Staff", "test-staff"),
+    work: Function.fromFunctionName(stack, "Work", "test-work"),
+    directory: Function.fromFunctionName(stack, "Directory", "test-directory"),
+    guest: Function.fromFunctionName(stack, "Guest", "test-guest"),
+    desk: Function.fromFunctionName(stack, "Desk", "test-desk"),
   }, apiEnvironment(branch));
   const template = Template.fromStack(stack);
   template.hasResourceProperties("AWS::ApiGateway::Stage", { StageName: stage });
@@ -54,13 +56,14 @@ test.each([
   const authorizers = template.findResources("AWS::ApiGateway::Authorizer");
   const [authorizerId] = Object.keys(authorizers);
   expect(authorizers[authorizerId].Properties.Type).toBe("COGNITO_USER_POOLS");
-  expect(methods.filter((m) => m.HttpMethod !== "OPTIONS")).toHaveLength(contract.length);
+  expect(methods.filter((m) => m.HttpMethod !== "OPTIONS")).toHaveLength(endpoints.length);
+  expect(JSON.stringify(template.toJSON())).not.toContain("/queues");
 
-  for (const [method, path, target] of contract) {
+  for (const [method, path,,,target] of endpoints) {
     const resourceId = stack.resolve(api.root.resourceForPath(path).resourceId);
     const atPath = methods.filter((m) => m.ResourceId.Ref === resourceId.Ref);
     const operation = atPath.find((m) => m.HttpMethod === method);
-    expect(operation).toMatchObject({
+    expect(operation).toMatchObject(path.startsWith("/public/")?{AuthorizationType:"NONE",Integration:{Type:"AWS_PROXY"}}:{
       AuthorizationType: "COGNITO_USER_POOLS",
       AuthorizerId: { Ref: authorizerId },
       Integration: { Type: "AWS_PROXY" },
@@ -73,6 +76,7 @@ test.each([
     expect(headers["method.response.header.Access-Control-Allow-Origin"]).toBe(`'${expectedOrigin}'`);
     expect(headers["method.response.header.Access-Control-Allow-Methods"]).toContain(method);
     expect(headers["method.response.header.Access-Control-Allow-Headers"]).toContain("Authorization");
+    expect(headers["method.response.header.Access-Control-Allow-Headers"]).toContain("X-Guest-Token");
     expect(headers["method.response.header.Access-Control-Allow-Headers"]).toContain("Content-Type");
   }
 

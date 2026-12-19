@@ -17,6 +17,7 @@ export function json(statusCode: number, body: unknown): APIGatewayProxyResult {
     statusCode,
     headers: {
       "Content-Type": "application/json",
+      "Cache-Control": "private, no-store",
       ...(origin && !origin.includes("*") && { "Access-Control-Allow-Origin": origin }),
       "Access-Control-Allow-Methods": allowMethods.join(","),
       "Access-Control-Allow-Headers": allowHeaders.join(","),

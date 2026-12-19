@@ -8,24 +8,42 @@ import {
 import type { IUserPool } from "aws-cdk-lib/aws-cognito";
 import type { IFunction } from "aws-cdk-lib/aws-lambda";
 import type { Construct } from "constructs";
-import { allowHeaders, allowMethods, routes, type Route } from "./functions/shared/routes";
+import { endpoints, type Endpoint } from "./functions/v2/routes";
+import { allowHeaders, allowMethods } from "./functions/shared/routes";
 
 // Hosting supplies AWS_BRANCH at synthesis. Local sandbox builds have no hosting branch.
 export function apiEnvironment(branch: string | undefined) {
+  const devOrigin = process.env.QUEUE_DEV_ORIGIN || "http://localhost:5173";
+  if (
+    branch !== "main" &&
+    devOrigin !== "http://localhost:5173" &&
+    (!devOrigin.startsWith("https://") ||
+      new URL(devOrigin).origin !== devOrigin)
+  )
+    throw Error("Invalid sandbox origin");
   return branch === "main"
-    ? { stageName: "prod", allowedOrigin: "https://queueflow.happycloud.work" } as const
-    : { stageName: "dev", allowedOrigin: "http://localhost:5173" } as const;
+    ? ({
+        stageName: "prod",
+        allowedOrigin: "https://queueflow.happycloud.work",
+      } as const)
+    : ({ stageName: "dev", allowedOrigin: devOrigin } as const);
 }
 
 export function defineApi(
   scope: Construct,
   userPool: IUserPool,
-  handlers: Record<Route["target"], IFunction>,
+  handlers: Record<Endpoint[4], IFunction>,
   { stageName, allowedOrigin }: ReturnType<typeof apiEnvironment>,
 ) {
   const api = new RestApi(scope, "QueueFlowRestApi", {
-    restApiName: stageName === "prod" ? "QueueFlow API (production)" : "QueueFlow API",
-    deployOptions: { stageName },
+    restApiName:
+      stageName === "prod" ? "QueueFlow API (production)" : "QueueFlow API",
+    deployOptions: {
+      stageName,
+      throttlingRateLimit: 25,
+      throttlingBurstLimit: 50,
+      dataTraceEnabled: false,
+    },
     // The API Gateway logging role is shared across the account and region.
     cloudWatchRole: stageName === "prod" ? false : undefined,
     defaultCorsPreflightOptions: {
@@ -35,15 +53,25 @@ export function defineApi(
     },
   });
 
-  const authorizer = new CognitoUserPoolsAuthorizer(scope, "QueueFlowAuthorizer", {
-    cognitoUserPools: [userPool],
-  });
+  const authorizer = new CognitoUserPoolsAuthorizer(
+    scope,
+    "QueueFlowAuthorizer",
+    {
+      cognitoUserPools: [userPool],
+    },
+  );
 
-  for (const { method, path, target } of routes) {
-    api.root.resourceForPath(path).addMethod(method, new LambdaIntegration(handlers[target]), {
-      authorizationType: AuthorizationType.COGNITO,
-      authorizer,
-    });
+  for (const [method, path, , , target] of endpoints) {
+    api.root.resourceForPath(path).addMethod(
+      method,
+      new LambdaIntegration(handlers[target], { allowTestInvoke: false }),
+      target === "guest"
+        ? { authorizationType: AuthorizationType.NONE }
+        : {
+            authorizationType: AuthorizationType.COGNITO,
+            authorizer,
+          },
+    );
   }
 
   // Authorizer failures and other gateway errors can bypass Lambda entirely.
